@@ -10,7 +10,7 @@ Two ways to use it:
 | Interface | File | What it's for |
 |-----------|------|----------------|
 | CLI       | `rag.py` | Ask one question or run an interactive Q&A loop |
-| Notebook  | `rag_workflow.ipynb` | Step-by-step walkthrough of the pipeline |
+| Notebook  | `practice.ipynb` | Step-by-step walkthrough of the pipeline |
 
 ## Features
 
@@ -84,7 +84,7 @@ The first run reads `data/`, embeds the chunks, and saves the index to
 ├── storage/                    # persisted vector index (auto-generated)
 ├── config.py                   # models, folders, and retrieval settings
 ├── rag.py                      # RAG pipeline / CLI
-├── rag_workflow.ipynb          # step-by-step documented notebook
+├── practice.ipynb              # step-by-step documented notebook
 ├── requirements.txt
 └── README.md
 ```
