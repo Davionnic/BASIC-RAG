@@ -11,7 +11,7 @@ The fastest stack to build a RAG application and chat with your docs:
 
 ### 1. SambaNova
 
-Get an API key from [SambaNova Cloud](https://cloud.sambanova.ai) and copy `.env.example` to `.env`:
+Get an API key from [SambaNova Cloud](https://cloud.sambanova.ai). Create a `.env` file in this folder (or set the variable in your environment) with:
 
 ```bash
 SAMBANOVA_API_KEY=<YOUR_SAMBANOVA_API_KEY>
@@ -42,7 +42,7 @@ pip install -r requirements.txt
 ### 4. Run
 
 ```powershell
-cd "d:\PROJECTS\RAGS\FAST RAG"
+cd "FAST RAG"
 python -m streamlit run app.py
 ```
 
