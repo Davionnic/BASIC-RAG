@@ -4,7 +4,8 @@ A Streamlit app that lets you chat with any GitHub repository. [GitIngest](https
 pulls the repo and flattens it into a single markdown digest, then [LlamaIndex](https://www.llamaindex.ai/)
 indexes and retrieves over it so you can ask questions grounded in the actual code.
 
-Runs fully offline with [Ollama](https://ollama.com) for both embeddings and generation — no API keys required.
+Embeddings always run locally with the Hugging Face model `BAAI/bge-small-en-v1.5`. With the default
+[Ollama](https://ollama.com) chat backend, generation also runs on your machine and no API keys are required.
 An OpenAI backend is also supported if you'd rather use a hosted model.
 
 ## Setup
