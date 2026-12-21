@@ -21,12 +21,18 @@ load_dotenv()
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
 
 
-def configure_models(backend: str, chat_model: str) -> None:
-    Settings.embed_model = HuggingFaceEmbedding(model_name=EMBED_MODEL)
+def configure_llm(backend: str, chat_model: str) -> None:
     if backend == "OpenAI":
+        if not os.getenv("OPENAI_API_KEY", "").strip():
+            raise ValueError("Set OPENAI_API_KEY in .env to use the OpenAI backend.")
         Settings.llm = OpenAI(model=chat_model)
     else:
         Settings.llm = Ollama(model=chat_model, request_timeout=120)
+
+
+def configure_models(backend: str, chat_model: str) -> None:
+    Settings.embed_model = HuggingFaceEmbedding(model_name=EMBED_MODEL)
+    configure_llm(backend, chat_model)
 
 
 def parse_patterns(raw: str):
@@ -65,7 +71,7 @@ with st.sidebar:
         chat_model = st.text_input("Chat model (Ollama)", value="llama3.1:8b")
 
     st.divider()
-    repo_url = st.text_input("GitHub repo URL", placeholder="https://github.com/owner/repo")
+    repo_url = st.text_input("GitHub repo URL", placeholder="https://github.com/owner/repo").strip()
     include_patterns = st.text_input("Include patterns (comma-separated, optional)")
     exclude_patterns = st.text_input("Exclude patterns (comma-separated, optional)")
 
@@ -102,6 +108,7 @@ if prompt := st.chat_input("Ask a question about the repo"):
 
     with st.chat_message("assistant"):
         try:
+            configure_llm(backend, chat_model)
             query_engine = st.session_state.index.as_query_engine(
                 streaming=True, similarity_top_k=4
             )
