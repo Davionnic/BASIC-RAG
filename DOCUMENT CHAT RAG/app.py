@@ -1,3 +1,4 @@
+import os
 import tempfile
 
 import streamlit as st
@@ -16,14 +17,18 @@ SYSTEM_PROMPT = (
 def load_docs(files):
     docs = []
     for f in files:
-        suffix = "." + f.name.rsplit(".", 1)[-1].lower()
+        suffix = os.path.splitext(f.name)[1].lower()
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
             tmp.write(f.getvalue())
             path = tmp.name
-        loader = PyPDFLoader(path) if suffix == ".pdf" else TextLoader(path, encoding="utf-8")
-        for d in loader.load():
-            d.metadata["source"] = f.name
-            docs.append(d)
+        try:
+            loader = PyPDFLoader(path) if suffix == ".pdf" else TextLoader(path, encoding="utf-8")
+            for d in loader.load():
+                d.metadata["source"] = f.name
+                docs.append(d)
+        finally:
+            if os.path.exists(path):
+                os.unlink(path)
     return docs
 
 
@@ -34,6 +39,8 @@ def build_retriever(files, embed_model):
     chunks = RecursiveCharacterTextSplitter(
         chunk_size=1000, chunk_overlap=150
     ).split_documents(docs)
+    if not chunks:
+        raise ValueError("No text could be extracted from the uploaded files.")
     store = FAISS.from_documents(chunks, OllamaEmbeddings(model=embed_model))
     return store.as_retriever(search_kwargs={"k": 4})
 
@@ -50,7 +57,7 @@ def answer(question, retriever, chat_model):
 
 
 st.set_page_config(page_title="Chat with your docs", page_icon="📄")
-st.title("📄 Chat with your docs — local Llama 3.3")
+st.title("📄 Chat with your docs — local Llama 3.1")
 
 with st.sidebar:
     st.header("Setup")
@@ -67,7 +74,7 @@ with st.sidebar:
                 st.success(f"Indexed {len(files)} file(s). Ask away.")
             except Exception as e:  # surface Ollama-down / parse errors to the user
                 st.error(f"Could not index documents: {e}")
-    st.caption("First run: `ollama pull llama3.3` and `ollama pull nomic-embed-text`")
+    st.caption("First run: `ollama pull llama3.1:8b` and `ollama pull nomic-embed-text`")
 
 st.session_state.setdefault("messages", [])
 
