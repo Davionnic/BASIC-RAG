@@ -5,7 +5,12 @@ from llama_index.llms.sambanovasystems import SambaNovaCloud
 from qdrant_client import QdrantClient, models
 
 
+_EMBEDDED_CLIENT = None
+
+
 def batch_iterate(lst, batch_size):
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
     for i in range(0, len(lst), batch_size):
         yield lst[i : i + batch_size]
 
@@ -35,12 +40,15 @@ class QdrantVDB_QB:
         self.vector_dim = vector_dim
 
     def define_client(self):
+        global _EMBEDDED_CLIENT
         url = os.getenv("QDRANT_URL")
         if url:
-            self.client = QdrantClient(url=url, prefer_grpc=True)
+            self.client = QdrantClient(url=url, prefer_grpc=url.rstrip("/").endswith(":6334"))
         else:
-            # ponytail: embedded mode — no Docker server required
-            self.client = QdrantClient(path="./qdrant_storage")
+            # ponytail: reuse the embedded client so re-uploads don't hit Qdrant's folder lock
+            if _EMBEDDED_CLIENT is None:
+                _EMBEDDED_CLIENT = QdrantClient(path="./qdrant_storage")
+            self.client = _EMBEDDED_CLIENT
 
     def create_collection(self):
         if self.client.collection_exists(collection_name=self.collection_name):
@@ -116,7 +124,7 @@ class RAG:
             "{context}\n"
             "---------------------\n"
             "Given the context information above I want you to think step by step to answer "
-            "the query in a crisp manner, incase case you don't know the answer say 'I don't know!'.\n"
+            "the query in a crisp manner, in case you don't know the answer say 'I don't know!'.\n"
             "Query: {query}\n"
             "Answer: "
         )

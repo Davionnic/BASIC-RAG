@@ -30,7 +30,7 @@ def reset_chat():
 
 def display_pdf(file):
     st.markdown("### PDF Preview")
-    base64_pdf = base64.b64encode(file.read()).decode("utf-8")
+    base64_pdf = base64.b64encode(file.getvalue()).decode("utf-8")
     pdf_display = f'<iframe src="data:application/pdf;base64,{base64_pdf}" width="100%" height="600"></iframe>'
     st.markdown(pdf_display, unsafe_allow_html=True)
 
@@ -56,7 +56,9 @@ with st.sidebar:
                         recursive=True,
                     )
                     docs = loader.load_data()
-                    documents = [doc.text for doc in docs]
+                    documents = [doc.text for doc in docs if doc.text and doc.text.strip()]
+                    if not documents:
+                        raise ValueError("No text could be extracted from the uploaded PDF.")
 
                     embeddata = EmbedData(
                         embed_model_name="BAAI/bge-large-en-v1.5",
@@ -82,6 +84,7 @@ with st.sidebar:
                 else:
                     query_engine = st.session_state.file_cache[file_key]
 
+                st.session_state.active_file_key = file_key
                 st.success("Ready to Chat!")
                 display_pdf(uploaded_file)
         except Exception as e:
@@ -108,7 +111,10 @@ if prompt := st.chat_input("What's up?"):
         st.warning("Upload a PDF in the sidebar first.")
         st.stop()
 
-    active_engine = next(iter(st.session_state.file_cache.values()))
+    active_key = st.session_state.get("active_file_key")
+    active_engine = st.session_state.file_cache.get(active_key) or next(
+        iter(st.session_state.file_cache.values())
+    )
 
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
@@ -117,12 +123,15 @@ if prompt := st.chat_input("What's up?"):
     with st.chat_message("assistant"):
         message_placeholder = st.empty()
         full_response = ""
-        streaming_response = active_engine.query(prompt)
+        try:
+            streaming_response = active_engine.query(prompt)
 
-        for chunk in streaming_response:
-            if chunk.delta:
-                full_response += chunk.delta
-                message_placeholder.markdown(full_response + "▌")
+            for chunk in streaming_response:
+                if chunk.delta:
+                    full_response += chunk.delta
+                    message_placeholder.markdown(full_response + "▌")
 
-        message_placeholder.markdown(full_response)
-        st.session_state.messages.append({"role": "assistant", "content": full_response})
+            message_placeholder.markdown(full_response)
+            st.session_state.messages.append({"role": "assistant", "content": full_response})
+        except Exception as e:
+            st.error(f"Query failed (check SAMBANOVA_API_KEY and Qdrant): {e}")
