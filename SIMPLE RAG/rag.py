@@ -94,7 +94,8 @@ def answer(query_engine, question: str) -> None:
         for i, node in enumerate(sources, start=1):
             file_name = node.metadata.get("file_name", "unknown")
             snippet = node.get_content().strip().replace("\n", " ")[:140]
-            print(f"  [{i}] ({node.score:.3f}) {file_name}: {snippet}...")
+            score_text = f"{node.score:.3f}" if node.score is not None else "n/a"
+            print(f"  [{i}] ({score_text}) {file_name}: {snippet}...")
     print("=" * 70 + "\n")
 
 
