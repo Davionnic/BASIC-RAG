@@ -73,9 +73,9 @@ with st.sidebar:
                     )
                     qdrant_vdb.define_client()
                     qdrant_vdb.create_collection()
-                    qdrant_vdb.ingest_data(embeddata=embeddata)
+                    qdrant_vdb.ingest_data(embeddata=embeddata, doc_id=file_key)
 
-                    retriever = Retriever(vector_db=qdrant_vdb, embeddata=embeddata)
+                    retriever = Retriever(vector_db=qdrant_vdb, embeddata=embeddata, doc_id=file_key)
                     query_engine = RAG(
                         retriever=retriever,
                         llm_name="Meta-Llama-3.3-70B-Instruct",

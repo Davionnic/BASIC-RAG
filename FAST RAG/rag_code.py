@@ -1,4 +1,5 @@
 import os
+import uuid
 
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.llms.sambanovasystems import SambaNovaCloud
@@ -70,16 +71,30 @@ class QdrantVDB_QB:
             ),
         )
 
-    def ingest_data(self, embeddata):
+    def ingest_data(self, embeddata, doc_id=None):
+        offset = 0
         for batch_context, batch_embeddings in zip(
             batch_iterate(embeddata.contexts, self.batch_size),
             batch_iterate(embeddata.embeddings, self.batch_size),
         ):
-            self.client.upload_collection(
-                collection_name=self.collection_name,
-                vectors=batch_embeddings,
-                payload=[{"context": context} for context in batch_context],
-            )
+            payload = [
+                {"context": context, "doc_id": doc_id}
+                if doc_id is not None
+                else {"context": context}
+                for context in batch_context
+            ]
+            kwargs = {
+                "collection_name": self.collection_name,
+                "vectors": batch_embeddings,
+                "payload": payload,
+            }
+            if doc_id is not None:
+                kwargs["ids"] = [
+                    str(uuid.uuid5(uuid.NAMESPACE_URL, f"{doc_id}:{offset + i}"))
+                    for i in range(len(batch_context))
+                ]
+            self.client.upload_collection(**kwargs)
+            offset += len(batch_context)
 
         self.client.update_collection(
             collection_name=self.collection_name,
@@ -88,15 +103,27 @@ class QdrantVDB_QB:
 
 
 class Retriever:
-    def __init__(self, vector_db, embeddata):
+    def __init__(self, vector_db, embeddata, doc_id=None):
         self.vector_db = vector_db
         self.embeddata = embeddata
+        self.doc_id = doc_id
 
     def search(self, query):
         query_embedding = self.embeddata.embed_model.get_query_embedding(query)
+        query_filter = None
+        if self.doc_id is not None:
+            query_filter = models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="doc_id",
+                        match=models.MatchValue(value=self.doc_id),
+                    )
+                ]
+            )
         return self.vector_db.client.query_points(
             collection_name=self.vector_db.collection_name,
             query=query_embedding,
+            query_filter=query_filter,
             search_params=models.SearchParams(
                 quantization=models.QuantizationSearchParams(
                     ignore=False,
@@ -131,8 +158,8 @@ class RAG:
 
     def generate_context(self, query):
         result = self.retriever.search(query)
-        contexts = [entry.payload["context"] for entry in result[:2]]
-        return "\n\n---\n\n".join(contexts)
+        contexts = [(entry.payload or {}).get("context", "") for entry in result[:2]]
+        return "\n\n---\n\n".join(c for c in contexts if c)
 
     def query(self, query):
         context = self.generate_context(query=query)

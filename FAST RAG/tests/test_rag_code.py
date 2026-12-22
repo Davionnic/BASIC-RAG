@@ -60,6 +60,43 @@ class FastRagCodeTests(unittest.TestCase):
             vdb.define_client()
         self.assertEqual(client_cls.call_count, 1)
 
+    def test_ingest_and_search_isolate_doc_id(self):
+        mod, _ = _load_rag_code()
+        vdb = mod.QdrantVDB_QB("docs", batch_size=2)
+        vdb.client = mock.MagicMock()
+
+        embeddata = mock.Mock()
+        embeddata.contexts = ["chunk a", "chunk b", "chunk c"]
+        embeddata.embeddings = [[0.1], [0.2], [0.3]]
+        embeddata.embed_model.get_query_embedding.return_value = [0.5]
+
+        vdb.ingest_data(embeddata, doc_id="doc-123")
+        self.assertEqual(vdb.client.upload_collection.call_count, 2)
+        first_call = vdb.client.upload_collection.call_args_list[0].kwargs
+        second_call = vdb.client.upload_collection.call_args_list[1].kwargs
+        self.assertEqual(
+            first_call["payload"],
+            [{"context": "chunk a", "doc_id": "doc-123"}, {"context": "chunk b", "doc_id": "doc-123"}],
+        )
+        self.assertEqual(len(first_call["ids"]), 2)
+        self.assertEqual(len(second_call["ids"]), 1)
+        all_ids = first_call["ids"] + second_call["ids"]
+        self.assertEqual(len(set(all_ids)), 3)
+
+        # Deterministic IDs on re-ingest
+        vdb.client.upload_collection.reset_mock()
+        vdb.ingest_data(embeddata, doc_id="doc-123")
+        re_ids = (
+            vdb.client.upload_collection.call_args_list[0].kwargs["ids"]
+            + vdb.client.upload_collection.call_args_list[1].kwargs["ids"]
+        )
+        self.assertEqual(all_ids, re_ids)
+
+        retriever = mod.Retriever(vector_db=vdb, embeddata=embeddata, doc_id="doc-123")
+        retriever.search("hello")
+        q_filter = vdb.client.query_points.call_args.kwargs["query_filter"]
+        self.assertIsNotNone(q_filter)
+
 
 if __name__ == "__main__":
     unittest.main()
