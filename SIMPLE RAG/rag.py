@@ -53,6 +53,11 @@ def build_index() -> VectorStoreIndex:
 
     print(f"Reading documents from '{config.DATA_DIR}/' ...")
     documents = SimpleDirectoryReader(config.DATA_DIR).load_data()
+    if not documents:
+        sys.exit(
+            f"No readable documents were loaded from '{config.DATA_DIR}/'. "
+            "Check file formats and permissions and try again."
+        )
     print(f"  Loaded {len(documents)} document(s).")
 
     print("Building vector index (embedding chunks) ...")
@@ -72,7 +77,10 @@ def load_index() -> VectorStoreIndex:
 
 def get_index(rebuild: bool = False) -> VectorStoreIndex:
     """Return a ready-to-query index, building it only when needed."""
-    index_exists = os.path.isdir(config.STORAGE_DIR) and os.listdir(config.STORAGE_DIR)
+    required_files = ("docstore.json", "index_store.json")
+    index_exists = os.path.isdir(config.STORAGE_DIR) and all(
+        os.path.isfile(os.path.join(config.STORAGE_DIR, name)) for name in required_files
+    )
     if rebuild or not index_exists:
         return build_index()
     return load_index()

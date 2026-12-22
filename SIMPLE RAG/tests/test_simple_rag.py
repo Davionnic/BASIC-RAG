@@ -81,6 +81,39 @@ class SimpleRagTests(unittest.TestCase):
             mod.answer(engine, "What is this?")
         self.assertIn("(n/a) notes.md", buf.getvalue())
 
+    def test_get_index_rebuilds_when_storage_is_incomplete(self):
+        import tempfile
+
+        mod = _load_rag()
+        with tempfile.TemporaryDirectory() as tmp:
+            mod.config.STORAGE_DIR = tmp
+            Path(tmp, ".gitkeep").write_text("", encoding="utf-8")
+            with mock.patch.object(mod, "build_index", return_value="built") as build_mock:
+                with mock.patch.object(mod, "load_index", return_value="loaded") as load_mock:
+                    self.assertEqual(mod.get_index(), "built")
+            build_mock.assert_called_once()
+            load_mock.assert_not_called()
+
+            Path(tmp, "docstore.json").write_text("{}", encoding="utf-8")
+            Path(tmp, "index_store.json").write_text("{}", encoding="utf-8")
+            with mock.patch.object(mod, "build_index", return_value="built") as build_mock:
+                with mock.patch.object(mod, "load_index", return_value="loaded") as load_mock:
+                    self.assertEqual(mod.get_index(), "loaded")
+            load_mock.assert_called_once()
+            build_mock.assert_not_called()
+
+    def test_build_index_exits_when_loader_returns_no_documents(self):
+        import tempfile
+
+        mod = _load_rag()
+        with tempfile.TemporaryDirectory() as tmp:
+            mod.config.DATA_DIR = tmp
+            Path(tmp, "empty.bin").write_text("", encoding="utf-8")
+            mod.SimpleDirectoryReader.return_value.load_data.return_value = []
+            with self.assertRaises(SystemExit) as ctx:
+                mod.build_index()
+            self.assertIn("No readable documents", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
