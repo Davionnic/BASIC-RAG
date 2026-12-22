@@ -3,6 +3,7 @@ import gc
 import os
 import tempfile
 import uuid
+from pathlib import Path
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -35,6 +36,15 @@ def display_pdf(file):
     st.markdown(pdf_display, unsafe_allow_html=True)
 
 
+def save_uploaded_pdf(uploaded_file, temp_dir):
+    safe_name = Path(uploaded_file.name.replace("\\", "/")).name
+    if safe_name in {"", ".", ".."}:
+        raise ValueError(f"Invalid upload filename: {uploaded_file.name!r}")
+    target = Path(temp_dir) / safe_name
+    target.write_bytes(uploaded_file.getvalue())
+    return str(target)
+
+
 with st.sidebar:
     st.header("Add your documents!")
     uploaded_file = st.file_uploader("Choose your `.pdf` file", type="pdf")
@@ -42,9 +52,7 @@ with st.sidebar:
     if uploaded_file:
         try:
             with tempfile.TemporaryDirectory() as temp_dir:
-                file_path = os.path.join(temp_dir, uploaded_file.name)
-                with open(file_path, "wb") as f:
-                    f.write(uploaded_file.getvalue())
+                file_path = save_uploaded_pdf(uploaded_file, temp_dir)
 
                 file_key = f"{session_id}-{uploaded_file.name}"
                 st.write("Indexing your document...")
