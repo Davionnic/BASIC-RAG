@@ -1,5 +1,6 @@
 import base64
 import gc
+import hashlib
 import os
 import tempfile
 import uuid
@@ -45,6 +46,12 @@ def save_uploaded_pdf(uploaded_file, temp_dir):
     return str(target)
 
 
+def build_file_key(session_id, filename, data):
+    safe_name = Path(filename.replace("\\", "/")).name
+    digest = hashlib.sha256(data).hexdigest()[:16]
+    return f"{session_id}-{safe_name}-{digest}"
+
+
 with st.sidebar:
     st.header("Add your documents!")
     uploaded_file = st.file_uploader("Choose your `.pdf` file", type="pdf")
@@ -54,7 +61,7 @@ with st.sidebar:
             with tempfile.TemporaryDirectory() as temp_dir:
                 file_path = save_uploaded_pdf(uploaded_file, temp_dir)
 
-                file_key = f"{session_id}-{uploaded_file.name}"
+                file_key = build_file_key(session_id, uploaded_file.name, uploaded_file.getvalue())
                 st.write("Indexing your document...")
 
                 if file_key not in st.session_state.get("file_cache", {}):

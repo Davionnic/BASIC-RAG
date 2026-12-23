@@ -1,4 +1,5 @@
 import ast
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,18 +8,25 @@ from unittest import mock
 APP_PATH = Path(__file__).resolve().parent.parent / "app.py"
 
 
-def _load_save_uploaded_pdf():
+def _load_func(name, namespace):
     source = APP_PATH.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(APP_PATH))
     func_node = next(
         node
         for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "save_uploaded_pdf"
+        if isinstance(node, ast.FunctionDef) and node.name == name
     )
     mod = ast.Module(body=[func_node], type_ignores=[])
-    namespace = {"Path": Path}
     exec(compile(mod, str(APP_PATH), "exec"), namespace)
-    return namespace["save_uploaded_pdf"]
+    return namespace[name]
+
+
+def _load_save_uploaded_pdf():
+    return _load_func("save_uploaded_pdf", {"Path": Path})
+
+
+def _load_build_file_key():
+    return _load_func("build_file_key", {"Path": Path, "hashlib": hashlib})
 
 
 class FastRagUploadTests(unittest.TestCase):
@@ -46,6 +54,15 @@ class FastRagUploadTests(unittest.TestCase):
                 bad.getvalue.return_value = b"x"
                 with self.assertRaises(ValueError):
                     save_uploaded_pdf(bad, tmp)
+
+    def test_build_file_key_hashes_content_and_sanitizes_name(self):
+        build_file_key = _load_build_file_key()
+        k1 = build_file_key("s1", "notes.pdf", b"v1")
+        k2 = build_file_key("s1", "notes.pdf", b"v2")
+        k3 = build_file_key("s1", r"dir\sub\notes.pdf", b"v1")
+        self.assertNotEqual(k1, k2)
+        self.assertEqual(k1, k3)
+        self.assertIn("notes.pdf", k1)
 
 
 if __name__ == "__main__":
