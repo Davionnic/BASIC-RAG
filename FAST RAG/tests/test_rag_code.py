@@ -50,15 +50,43 @@ class FastRagCodeTests(unittest.TestCase):
         client_cls.assert_called_with(url="http://localhost:6333", prefer_grpc=False)
 
         client_cls.reset_mock()
-        with mock.patch.dict(os.environ, {"QDRANT_URL": "http://localhost:6334"}, clear=False):
+        with mock.patch.dict(os.environ, {"QDRANT_URL": "http://localhost:6334 "}, clear=False):
             vdb.define_client()
         client_cls.assert_called_with(url="http://localhost:6334", prefer_grpc=True)
+
+        client_cls.reset_mock()
+        with mock.patch.dict(os.environ, {"QDRANT_URL": "   "}, clear=False):
+            vdb.define_client()
+            vdb.define_client()
+        self.assertEqual(client_cls.call_count, 1)
 
         client_cls.reset_mock()
         with mock.patch.dict(os.environ, {}, clear=True):
             vdb.define_client()
             vdb.define_client()
-        self.assertEqual(client_cls.call_count, 1)
+        self.assertEqual(client_cls.call_count, 0)
+
+    def test_embed_resets_previous_embeddings(self):
+        mod, _ = _load_rag_code()
+        embeddata = mod.EmbedData(batch_size=2)
+        embeddata.embed_model.get_text_embedding_batch.side_effect = [
+            [[1.0], [2.0]],
+            [[3.0]],
+        ]
+        embeddata.embed(["a", "b"])
+        self.assertEqual(embeddata.embeddings, [[1.0], [2.0]])
+        embeddata.embed(["c"])
+        self.assertEqual(embeddata.contexts, ["c"])
+        self.assertEqual(embeddata.embeddings, [[3.0]])
+
+    def test_ingest_rejects_mismatched_lengths(self):
+        mod, _ = _load_rag_code()
+        vdb = mod.QdrantVDB_QB("docs")
+        vdb.client = mock.MagicMock()
+        embeddata = mock.Mock(contexts=["a", "b"], embeddings=[[0.1]])
+        with self.assertRaisesRegex(ValueError, "length mismatch"):
+            vdb.ingest_data(embeddata, doc_id="doc-1")
+        vdb.client.upload_collection.assert_not_called()
 
     def test_ingest_and_search_isolate_doc_id(self):
         mod, _ = _load_rag_code()

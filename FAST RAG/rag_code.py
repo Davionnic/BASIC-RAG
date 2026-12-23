@@ -29,6 +29,7 @@ class EmbedData:
 
     def embed(self, contexts):
         self.contexts = contexts
+        self.embeddings = []
         for batch_context in batch_iterate(contexts, self.batch_size):
             batch_embeddings = self.embed_model.get_text_embedding_batch(batch_context)
             self.embeddings.extend(batch_embeddings)
@@ -42,7 +43,7 @@ class QdrantVDB_QB:
 
     def define_client(self):
         global _EMBEDDED_CLIENT
-        url = os.getenv("QDRANT_URL")
+        url = os.getenv("QDRANT_URL", "").strip()
         if url:
             self.client = QdrantClient(url=url, prefer_grpc=url.rstrip("/").endswith(":6334"))
         else:
@@ -72,6 +73,11 @@ class QdrantVDB_QB:
         )
 
     def ingest_data(self, embeddata, doc_id=None):
+        if len(embeddata.contexts) != len(embeddata.embeddings):
+            raise ValueError(
+                f"Context/embedding length mismatch: {len(embeddata.contexts)} contexts vs "
+                f"{len(embeddata.embeddings)} embeddings"
+            )
         offset = 0
         for batch_context, batch_embeddings in zip(
             batch_iterate(embeddata.contexts, self.batch_size),
