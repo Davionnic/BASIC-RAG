@@ -26,8 +26,10 @@ def configure_llm(backend: str, chat_model: str) -> None:
         if not os.getenv("OPENAI_API_KEY", "").strip():
             raise ValueError("Set OPENAI_API_KEY in .env to use the OpenAI backend.")
         Settings.llm = OpenAI(model=chat_model)
-    else:
+    elif backend == "Ollama (local)":
         Settings.llm = Ollama(model=chat_model, request_timeout=120)
+    else:
+        raise ValueError(f"Unsupported backend: {backend!r}")
 
 
 def configure_models(backend: str, chat_model: str) -> None:
@@ -41,12 +43,13 @@ def parse_patterns(raw: str):
 
 
 def build_index(repo_url: str, include_patterns: str, exclude_patterns: str):
+    repo_url = repo_url.strip()
     summary, _tree, content = ingest(
         repo_url,
         include_patterns=parse_patterns(include_patterns),
         exclude_patterns=parse_patterns(exclude_patterns),
     )
-    if not content.strip():
+    if not content or not content.strip():
         raise ValueError("GitIngest returned no content — check the URL and include/exclude patterns.")
 
     document = Document(text=content, metadata={"source": repo_url})
@@ -65,7 +68,7 @@ with st.sidebar:
     backend = st.radio("Chat backend", ["Ollama (local)", "OpenAI"], index=0)
     if backend == "OpenAI":
         chat_model = st.text_input("Chat model (OpenAI)", value="gpt-4o-mini")
-        if not os.getenv("OPENAI_API_KEY"):
+        if not os.getenv("OPENAI_API_KEY", "").strip():
             st.warning("Set OPENAI_API_KEY in .env to use the OpenAI backend.")
     else:
         chat_model = st.text_input("Chat model (Ollama)", value="llama3.1:8b")

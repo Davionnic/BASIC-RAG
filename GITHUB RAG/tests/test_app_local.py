@@ -91,6 +91,18 @@ class GithubRagTests(unittest.TestCase):
         mod.configure_llm("Ollama (local)", "llama3.1:8b")
         self.assertEqual(settings.llm[0], "ollama")
 
+        with self.assertRaisesRegex(ValueError, "Unsupported backend"):
+            mod.configure_llm("Anthropic", "claude")
+
+    def test_build_index_strips_url_and_guards_none_content(self):
+        mod, _ = _load_github_rag_app()
+        with mock.patch.object(mod, "ingest", return_value=("summary", "tree", None)) as mocked:
+            with self.assertRaisesRegex(ValueError, "no content"):
+                mod.build_index("  https://github.com/a/b  ", "", "")
+        mocked.assert_called_once_with(
+            "https://github.com/a/b", include_patterns=None, exclude_patterns=None
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
