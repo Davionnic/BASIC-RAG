@@ -81,16 +81,37 @@ class FastRagCodeTests(unittest.TestCase):
 
     def test_ingest_rejects_mismatched_lengths(self):
         mod, _ = _load_rag_code()
-        vdb = mod.QdrantVDB_QB("docs")
+        vdb = mod.QdrantVDB_QB("docs", vector_dim=1)
         vdb.client = mock.MagicMock()
         embeddata = mock.Mock(contexts=["a", "b"], embeddings=[[0.1]])
         with self.assertRaisesRegex(ValueError, "length mismatch"):
             vdb.ingest_data(embeddata, doc_id="doc-1")
         vdb.client.upload_collection.assert_not_called()
 
+    def test_constructors_and_ingest_validate_params_and_dimensions(self):
+        mod, _ = _load_rag_code()
+        with self.assertRaisesRegex(ValueError, "batch_size"):
+            mod.EmbedData(batch_size=0)
+        with self.assertRaisesRegex(ValueError, "collection_name"):
+            mod.QdrantVDB_QB("   ")
+        with self.assertRaisesRegex(ValueError, "vector_dim"):
+            mod.QdrantVDB_QB("docs", vector_dim=0)
+        with self.assertRaisesRegex(ValueError, "batch_size"):
+            mod.QdrantVDB_QB("docs", batch_size=-1)
+
+        vdb = mod.QdrantVDB_QB("docs", vector_dim=2)
+        vdb.client = mock.MagicMock()
+        vdb.ingest_data(mock.Mock(contexts=[], embeddings=[]))
+        vdb.client.upload_collection.assert_not_called()
+        vdb.client.update_collection.assert_not_called()
+
+        with self.assertRaisesRegex(ValueError, "dimension mismatch"):
+            vdb.ingest_data(mock.Mock(contexts=["a"], embeddings=[[0.1, 0.2, 0.3]]))
+        vdb.client.upload_collection.assert_not_called()
+
     def test_ingest_and_search_isolate_doc_id(self):
         mod, _ = _load_rag_code()
-        vdb = mod.QdrantVDB_QB("docs", batch_size=2)
+        vdb = mod.QdrantVDB_QB("docs", vector_dim=1, batch_size=2)
         vdb.client = mock.MagicMock()
 
         embeddata = mock.Mock()

@@ -18,6 +18,8 @@ def batch_iterate(lst, batch_size):
 
 class EmbedData:
     def __init__(self, embed_model_name="BAAI/bge-large-en-v1.5", batch_size=32):
+        if batch_size <= 0:
+            raise ValueError("batch_size must be positive")
         self.embed_model_name = embed_model_name
         self.embed_model = HuggingFaceEmbedding(
             model_name=self.embed_model_name,
@@ -37,6 +39,13 @@ class EmbedData:
 
 class QdrantVDB_QB:
     def __init__(self, collection_name, vector_dim=1024, batch_size=512):
+        collection_name = (collection_name or "").strip()
+        if not collection_name:
+            raise ValueError("collection_name cannot be blank")
+        if vector_dim <= 0:
+            raise ValueError("vector_dim must be positive")
+        if batch_size <= 0:
+            raise ValueError("batch_size must be positive")
         self.collection_name = collection_name
         self.batch_size = batch_size
         self.vector_dim = vector_dim
@@ -78,6 +87,14 @@ class QdrantVDB_QB:
                 f"Context/embedding length mismatch: {len(embeddata.contexts)} contexts vs "
                 f"{len(embeddata.embeddings)} embeddings"
             )
+        if not embeddata.contexts:
+            return
+        for idx, vec in enumerate(embeddata.embeddings):
+            if len(vec) != self.vector_dim:
+                raise ValueError(
+                    f"Embedding dimension mismatch at index {idx}: "
+                    f"expected {self.vector_dim}, got {len(vec)}"
+                )
         offset = 0
         for batch_context, batch_embeddings in zip(
             batch_iterate(embeddata.contexts, self.batch_size),
