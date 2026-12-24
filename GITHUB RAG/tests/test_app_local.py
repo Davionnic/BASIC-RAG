@@ -75,11 +75,15 @@ def _load_github_rag_app():
 class GithubRagTests(unittest.TestCase):
     def test_parse_patterns(self):
         mod, _ = _load_github_rag_app()
+        self.assertIsNone(mod.parse_patterns(None))
         self.assertIsNone(mod.parse_patterns("  ,  "))
         self.assertEqual(mod.parse_patterns("*.py, src/* "), {"*.py", "src/*"})
 
     def test_configure_llm_requires_openai_key_and_switches_backend(self):
         mod, settings = _load_github_rag_app()
+        with self.assertRaisesRegex(ValueError, "blank"):
+            mod.configure_llm("Ollama (local)", "   ")
+
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "   "}, clear=False):
             with self.assertRaisesRegex(ValueError, "OPENAI_API_KEY"):
                 mod.configure_llm("OpenAI", "gpt-4o-mini")
@@ -94,8 +98,14 @@ class GithubRagTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported backend"):
             mod.configure_llm("Anthropic", "claude")
 
-    def test_build_index_strips_url_and_guards_none_content(self):
+    def test_build_index_validates_url_and_guards_none_content(self):
         mod, _ = _load_github_rag_app()
+        for bad_url in ("", "   ", "file:///etc/passwd", "/local/path", "github.com/a/b"):
+            with mock.patch.object(mod, "ingest") as mocked:
+                with self.assertRaisesRegex(ValueError, "valid http"):
+                    mod.build_index(bad_url, "", "")
+                mocked.assert_not_called()
+
         with mock.patch.object(mod, "ingest", return_value=("summary", "tree", None)) as mocked:
             with self.assertRaisesRegex(ValueError, "no content"):
                 mod.build_index("  https://github.com/a/b  ", "", "")

@@ -6,6 +6,7 @@ answers questions over it using either Ollama or OpenAI as the chat model.
 """
 
 import os
+from urllib.parse import urlparse
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -22,6 +23,9 @@ EMBED_MODEL = "BAAI/bge-small-en-v1.5"
 
 
 def configure_llm(backend: str, chat_model: str) -> None:
+    chat_model = (chat_model or "").strip()
+    if not chat_model:
+        raise ValueError("Chat model name cannot be blank.")
     if backend == "OpenAI":
         if not os.getenv("OPENAI_API_KEY", "").strip():
             raise ValueError("Set OPENAI_API_KEY in .env to use the OpenAI backend.")
@@ -38,12 +42,22 @@ def configure_models(backend: str, chat_model: str) -> None:
 
 
 def parse_patterns(raw: str):
+    if not raw:
+        return None
     patterns = {p.strip() for p in raw.split(",") if p.strip()}
     return patterns or None
 
 
+def validate_repo_url(repo_url: str) -> str:
+    cleaned = (repo_url or "").strip()
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("Enter a valid http(s) GitHub repository URL.")
+    return cleaned
+
+
 def build_index(repo_url: str, include_patterns: str, exclude_patterns: str):
-    repo_url = repo_url.strip()
+    repo_url = validate_repo_url(repo_url)
     summary, _tree, content = ingest(
         repo_url,
         include_patterns=parse_patterns(include_patterns),
