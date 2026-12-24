@@ -104,6 +104,33 @@ class DocumentChatTests(unittest.TestCase):
             mod.build_retriever([_FakeUploadedFile("blank.pdf")], "nomic-embed-text")
         fake_faiss.from_documents.assert_not_called()
 
+    def test_load_docs_sanitizes_source_and_rejects_blank_names(self):
+        mod, created_paths, _ = _load_app_module()
+        docs = mod.load_docs([_FakeUploadedFile(r"sub\dir\notes.md", b"hi")])
+        self.assertEqual(docs[0].metadata["source"], "notes.md")
+        self.assertFalse(os.path.exists(created_paths[0]))
+        for bad in ("", " ", ".", "..", "/", "\\"):
+            with self.assertRaises(ValueError):
+                mod.load_docs([_FakeUploadedFile(bad, b"x")])
+
+    def test_build_retriever_and_answer_reject_blank_models_and_skip_empty_chunks(self):
+        mod, _, fake_faiss = _load_app_module()
+        with self.assertRaisesRegex(ValueError, "Embedding model"):
+            mod.build_retriever([_FakeUploadedFile("a.txt")], "   ")
+        fake_faiss.from_documents.assert_not_called()
+
+        retriever = mock.Mock()
+        retriever.invoke.return_value = [_FakeDoc("fact")]
+        with self.assertRaisesRegex(ValueError, "Chat model"):
+            list(mod.answer("q", retriever, "  "))
+
+        chunk_empty = mock.Mock(content="")
+        chunk_none = mock.Mock(content=None)
+        chunk_text = mock.Mock(content="ok")
+        mod.ChatOllama.return_value.stream.return_value = [chunk_empty, chunk_none, chunk_text]
+        self.assertEqual(list(mod.answer("q", retriever, " llama3.1:8b ")), ["ok"])
+        mod.ChatOllama.assert_called_with(model="llama3.1:8b", temperature=0)
+
 
 if __name__ == "__main__":
     unittest.main()

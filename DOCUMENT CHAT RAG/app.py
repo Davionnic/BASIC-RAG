@@ -1,5 +1,6 @@
 import os
 import tempfile
+from pathlib import Path
 
 import streamlit as st
 from langchain_community.document_loaders import PyPDFLoader, TextLoader
@@ -14,17 +15,25 @@ SYSTEM_PROMPT = (
 )
 
 
+def _safe_source_name(name):
+    safe = Path((name or "").replace("\\", "/")).name.strip()
+    if safe in {"", ".", ".."}:
+        raise ValueError(f"Invalid upload filename: {name!r}")
+    return safe
+
+
 def load_docs(files):
     docs = []
     for f in files:
-        suffix = os.path.splitext(f.name)[1].lower()
+        safe_name = _safe_source_name(f.name)
+        suffix = os.path.splitext(safe_name)[1].lower()
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
             tmp.write(f.getvalue())
             path = tmp.name
         try:
             loader = PyPDFLoader(path) if suffix == ".pdf" else TextLoader(path, encoding="utf-8")
             for d in loader.load():
-                d.metadata["source"] = f.name
+                d.metadata["source"] = safe_name
                 docs.append(d)
         finally:
             if os.path.exists(path):
@@ -33,6 +42,9 @@ def load_docs(files):
 
 
 def build_retriever(files, embed_model):
+    embed_model = (embed_model or "").strip()
+    if not embed_model:
+        raise ValueError("Embedding model name cannot be blank.")
     docs = load_docs(files)
     if not docs:
         raise ValueError("No text could be extracted from the uploaded files.")
@@ -46,6 +58,9 @@ def build_retriever(files, embed_model):
 
 
 def answer(question, retriever, chat_model):
+    chat_model = (chat_model or "").strip()
+    if not chat_model:
+        raise ValueError("Chat model name cannot be blank.")
     hits = retriever.invoke(question)
     context = "\n\n".join(f"[{d.metadata.get('source', '?')}]\n{d.page_content}" for d in hits)
     messages = [
@@ -53,7 +68,8 @@ def answer(question, retriever, chat_model):
         ("human", f"Context:\n{context}\n\nQuestion: {question}"),
     ]
     for chunk in ChatOllama(model=chat_model, temperature=0).stream(messages):
-        yield chunk.content
+        if chunk.content:
+            yield chunk.content
 
 
 st.set_page_config(page_title="Chat with your docs", page_icon="📄")
