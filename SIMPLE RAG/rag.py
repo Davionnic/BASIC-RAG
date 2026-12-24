@@ -14,6 +14,7 @@ Usage:
 """
 
 import argparse
+import math
 import os
 import sys
 
@@ -102,7 +103,11 @@ def answer(query_engine, question: str) -> None:
         for i, node in enumerate(sources, start=1):
             file_name = node.metadata.get("file_name", "unknown")
             snippet = node.get_content().strip().replace("\n", " ")[:140]
-            score_text = f"{node.score:.3f}" if node.score is not None else "n/a"
+            score_text = (
+                f"{node.score:.3f}"
+                if node.score is not None and math.isfinite(node.score)
+                else "n/a"
+            )
             print(f"  [{i}] ({score_text}) {file_name}: {snippet}...")
     print("=" * 70 + "\n")
 
@@ -142,7 +147,10 @@ def main() -> None:
     query_engine = index.as_query_engine(similarity_top_k=config.TOP_K)
 
     if args.question:
-        answer(query_engine, " ".join(args.question))
+        question = " ".join(args.question).strip()
+        if not question:
+            sys.exit("Question cannot be blank.")
+        answer(query_engine, question)
     else:
         interactive_loop(query_engine)
 

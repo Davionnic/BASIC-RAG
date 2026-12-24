@@ -8,8 +8,13 @@ import math
 import os
 
 
+def _str_env(name: str, default: str) -> str:
+    raw = os.getenv(name, "").strip()
+    return raw or default
+
+
 def _positive_int_env(name: str, default: str) -> int:
-    raw = os.getenv(name, default)
+    raw = os.getenv(name, "").strip() or default
     try:
         value = int(raw)
     except ValueError as exc:
@@ -20,7 +25,7 @@ def _positive_int_env(name: str, default: str) -> int:
 
 
 def _positive_float_env(name: str, default: str) -> float:
-    raw = os.getenv(name, default)
+    raw = os.getenv(name, "").strip() or default
     try:
         value = float(raw)
     except ValueError as exc:
@@ -30,19 +35,19 @@ def _positive_float_env(name: str, default: str) -> float:
     return value
 
 # Ollama server endpoint. Ollama listens on port 11434 by default.
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+OLLAMA_BASE_URL = _str_env("OLLAMA_BASE_URL", "http://localhost:11434")
 
 # Chat model used to generate the final answer.
-LLM_MODEL = os.getenv("RAG_LLM_MODEL", "gemma3:4b")
+LLM_MODEL = _str_env("RAG_LLM_MODEL", "gemma3:4b")
 
 # Embedding model used to turn text chunks into vectors.
-EMBED_MODEL = os.getenv("RAG_EMBED_MODEL", "nomic-embed-text")
+EMBED_MODEL = _str_env("RAG_EMBED_MODEL", "nomic-embed-text")
 
 # Folder that holds the source documents to index.
-DATA_DIR = os.getenv("RAG_DATA_DIR", "data")
+DATA_DIR = _str_env("RAG_DATA_DIR", "data")
 
 # Folder where the built vector index is persisted so it can be reused.
-STORAGE_DIR = os.getenv("RAG_STORAGE_DIR", "storage")
+STORAGE_DIR = _str_env("RAG_STORAGE_DIR", "storage")
 
 # How many of the most relevant chunks to retrieve for each question.
 TOP_K = _positive_int_env("RAG_TOP_K", "3")

@@ -62,16 +62,41 @@ class SimpleRagTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _load_config({"RAG_REQUEST_TIMEOUT": "-5"})
 
-    def test_answer_handles_missing_score(self):
+    def test_config_falls_back_on_blank_env_vars(self):
+        cfg = _load_config(
+            {
+                "OLLAMA_BASE_URL": "   ",
+                "RAG_LLM_MODEL": " ",
+                "RAG_EMBED_MODEL": "",
+                "RAG_DATA_DIR": "   ",
+                "RAG_STORAGE_DIR": "",
+                "RAG_TOP_K": "  ",
+                "RAG_REQUEST_TIMEOUT": " ",
+            }
+        )
+        self.assertEqual(cfg.OLLAMA_BASE_URL, "http://localhost:11434")
+        self.assertEqual(cfg.LLM_MODEL, "gemma3:4b")
+        self.assertEqual(cfg.EMBED_MODEL, "nomic-embed-text")
+        self.assertEqual(cfg.DATA_DIR, "data")
+        self.assertEqual(cfg.STORAGE_DIR, "storage")
+        self.assertEqual(cfg.TOP_K, 3)
+        self.assertEqual(cfg.REQUEST_TIMEOUT, 120.0)
+
+    def test_answer_handles_missing_and_non_finite_score(self):
         mod = _load_rag()
         node = mock.Mock()
         node.metadata = {"file_name": "notes.md"}
         node.score = None
         node.get_content.return_value = "Example snippet"
 
+        node_nan = mock.Mock()
+        node_nan.metadata = {"file_name": "other.md"}
+        node_nan.score = float("nan")
+        node_nan.get_content.return_value = "Another snippet"
+
         response = mock.Mock()
         response.__str__ = lambda self: "Grounded answer"
-        response.source_nodes = [node]
+        response.source_nodes = [node, node_nan]
 
         engine = mock.Mock()
         engine.query.return_value = response
@@ -80,6 +105,7 @@ class SimpleRagTests(unittest.TestCase):
         with contextlib.redirect_stdout(buf):
             mod.answer(engine, "What is this?")
         self.assertIn("(n/a) notes.md", buf.getvalue())
+        self.assertIn("(n/a) other.md", buf.getvalue())
 
     def test_get_index_rebuilds_when_storage_is_incomplete(self):
         import tempfile
