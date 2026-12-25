@@ -124,9 +124,29 @@ class SimpleRagTests(unittest.TestCase):
             Path(tmp, "index_store.json").write_text("{}", encoding="utf-8")
             with mock.patch.object(mod, "build_index", return_value="built") as build_mock:
                 with mock.patch.object(mod, "load_index", return_value="loaded") as load_mock:
+                    self.assertEqual(mod.get_index(), "built")
+            build_mock.assert_called_once()
+            load_mock.assert_not_called()
+
+            Path(tmp, "default__vector_store.json").write_text("{}", encoding="utf-8")
+            with mock.patch.object(mod, "build_index", return_value="built") as build_mock:
+                with mock.patch.object(mod, "load_index", return_value="loaded") as load_mock:
                     self.assertEqual(mod.get_index(), "loaded")
             load_mock.assert_called_once()
             build_mock.assert_not_called()
+
+    def test_main_rejects_blank_question_before_loading_models(self):
+        mod = _load_rag()
+        with (
+            mock.patch.object(sys, "argv", ["rag.py", "   "]),
+            mock.patch.object(mod, "configure_models") as cfg_mock,
+            mock.patch.object(mod, "get_index") as idx_mock,
+        ):
+            with self.assertRaises(SystemExit) as ctx:
+                mod.main()
+        self.assertIn("Question cannot be blank", str(ctx.exception))
+        cfg_mock.assert_not_called()
+        idx_mock.assert_not_called()
 
     def test_build_index_exits_when_loader_returns_no_documents(self):
         import tempfile

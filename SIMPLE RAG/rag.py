@@ -78,7 +78,7 @@ def load_index() -> VectorStoreIndex:
 
 def get_index(rebuild: bool = False) -> VectorStoreIndex:
     """Return a ready-to-query index, building it only when needed."""
-    required_files = ("docstore.json", "index_store.json")
+    required_files = ("docstore.json", "index_store.json", "default__vector_store.json")
     index_exists = os.path.isdir(config.STORAGE_DIR) and all(
         os.path.isfile(os.path.join(config.STORAGE_DIR, name)) for name in required_files
     )
@@ -142,14 +142,17 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    configure_models()
-    index = get_index(rebuild=args.rebuild)
-    query_engine = index.as_query_engine(similarity_top_k=config.TOP_K)
-
+    question = None
     if args.question:
         question = " ".join(args.question).strip()
         if not question:
             sys.exit("Question cannot be blank.")
+
+    configure_models()
+    index = get_index(rebuild=args.rebuild)
+    query_engine = index.as_query_engine(similarity_top_k=config.TOP_K)
+
+    if question is not None:
         answer(query_engine, question)
     else:
         interactive_loop(query_engine)
