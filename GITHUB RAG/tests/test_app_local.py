@@ -100,7 +100,16 @@ class GithubRagTests(unittest.TestCase):
 
     def test_build_index_validates_url_and_guards_none_content(self):
         mod, _ = _load_github_rag_app()
-        for bad_url in ("", "   ", "file:///etc/passwd", "/local/path", "github.com/a/b"):
+        for bad_url in (
+            "",
+            "   ",
+            "file:///etc/passwd",
+            "/local/path",
+            "github.com/a/b",
+            "https://github.com",
+            "https://github.com/only-owner",
+            "https://example.com/a/b",
+        ):
             with mock.patch.object(mod, "ingest") as mocked:
                 with self.assertRaisesRegex(ValueError, "valid http"):
                     mod.build_index(bad_url, "", "")

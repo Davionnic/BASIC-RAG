@@ -51,8 +51,14 @@ def parse_patterns(raw: str):
 def validate_repo_url(repo_url: str) -> str:
     cleaned = (repo_url or "").strip()
     parsed = urlparse(cleaned)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("Enter a valid http(s) GitHub repository URL.")
+    host = (parsed.hostname or "").lower()
+    parts = [p for p in parsed.path.split("/") if p]
+    if (
+        parsed.scheme not in {"http", "https"}
+        or host not in {"github.com", "www.github.com"}
+        or len(parts) < 2
+    ):
+        raise ValueError("Enter a valid http(s) GitHub repository URL (https://github.com/owner/repo).")
     return cleaned
 
 
@@ -95,8 +101,9 @@ with st.sidebar:
     if st.button("Ingest repo", disabled=not repo_url):
         with st.spinner("Cloning and ingesting repo with GitIngest..."):
             try:
+                validated_url = validate_repo_url(repo_url)
                 configure_models(backend, chat_model)
-                index, summary = build_index(repo_url, include_patterns, exclude_patterns)
+                index, summary = build_index(validated_url, include_patterns, exclude_patterns)
                 st.session_state.index = index
                 st.session_state.summary = summary
                 st.session_state.messages = []
