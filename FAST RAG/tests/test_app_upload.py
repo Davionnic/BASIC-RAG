@@ -48,7 +48,7 @@ class FastRagUploadTests(unittest.TestCase):
             self.assertEqual(saved_win.parent.resolve(), Path(tmp).resolve())
             self.assertEqual(saved_win.name, "doc.pdf")
 
-            for bad_name in ("", ".", "..", "/", "\\"):
+            for bad_name in (None, "", "   ", ".", "..", "/", "\\"):
                 bad = mock.Mock()
                 bad.name = bad_name
                 bad.getvalue.return_value = b"x"
@@ -60,9 +60,14 @@ class FastRagUploadTests(unittest.TestCase):
         k1 = build_file_key("s1", "notes.pdf", b"v1")
         k2 = build_file_key("s1", "notes.pdf", b"v2")
         k3 = build_file_key("s1", r"dir\sub\notes.pdf", b"v1")
+        k4 = build_file_key("s1", "  notes.pdf  ", b"v1")
         self.assertNotEqual(k1, k2)
         self.assertEqual(k1, k3)
+        self.assertEqual(k1, k4)
         self.assertIn("notes.pdf", k1)
+        for bad_name in (None, "", "   ", ".", "..", "/", "\\"):
+            with self.assertRaises(ValueError):
+                build_file_key("s1", bad_name, b"v1")
 
 
 if __name__ == "__main__":

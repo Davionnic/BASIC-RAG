@@ -38,16 +38,19 @@ def display_pdf(file):
 
 
 def save_uploaded_pdf(uploaded_file, temp_dir):
-    safe_name = Path(uploaded_file.name.replace("\\", "/")).name
+    raw_name = getattr(uploaded_file, "name", None)
+    safe_name = Path((raw_name or "").replace("\\", "/")).name.strip()
     if safe_name in {"", ".", ".."}:
-        raise ValueError(f"Invalid upload filename: {uploaded_file.name!r}")
+        raise ValueError(f"Invalid upload filename: {raw_name!r}")
     target = Path(temp_dir) / safe_name
     target.write_bytes(uploaded_file.getvalue())
     return str(target)
 
 
 def build_file_key(session_id, filename, data):
-    safe_name = Path(filename.replace("\\", "/")).name
+    safe_name = Path((filename or "").replace("\\", "/")).name.strip()
+    if safe_name in {"", ".", ".."}:
+        raise ValueError(f"Invalid upload filename: {filename!r}")
     digest = hashlib.sha256(data).hexdigest()[:16]
     return f"{session_id}-{safe_name}-{digest}"
 
