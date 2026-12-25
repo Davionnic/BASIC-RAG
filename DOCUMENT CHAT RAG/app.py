@@ -28,9 +28,10 @@ def load_docs(files):
         safe_name = _safe_source_name(f.name)
         suffix = os.path.splitext(safe_name)[1].lower()
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            tmp.write(f.getvalue())
             path = tmp.name
         try:
+            with open(path, "wb") as out:
+                out.write(f.getvalue())
             loader = PyPDFLoader(path) if suffix == ".pdf" else TextLoader(path, encoding="utf-8")
             for d in loader.load():
                 d.metadata["source"] = safe_name
@@ -58,14 +59,20 @@ def build_retriever(files, embed_model):
 
 
 def answer(question, retriever, chat_model):
+    cleaned = (question or "").strip()
+    if not cleaned:
+        raise ValueError("Question cannot be blank.")
     chat_model = (chat_model or "").strip()
     if not chat_model:
         raise ValueError("Chat model name cannot be blank.")
-    hits = retriever.invoke(question)
+    hits = retriever.invoke(cleaned)
+    if not hits:
+        yield "No relevant passages were found in the uploaded documents."
+        return
     context = "\n\n".join(f"[{d.metadata.get('source', '?')}]\n{d.page_content}" for d in hits)
     messages = [
         ("system", SYSTEM_PROMPT),
-        ("human", f"Context:\n{context}\n\nQuestion: {question}"),
+        ("human", f"Context:\n{context}\n\nQuestion: {cleaned}"),
     ]
     for chunk in ChatOllama(model=chat_model, temperature=0).stream(messages):
         if chunk.content:

@@ -131,6 +131,39 @@ class DocumentChatTests(unittest.TestCase):
         self.assertEqual(list(mod.answer("q", retriever, " llama3.1:8b ")), ["ok"])
         mod.ChatOllama.assert_called_with(model="llama3.1:8b", temperature=0)
 
+    def test_load_docs_cleans_up_temp_file_on_write_error(self):
+        mod, _, _ = _load_app_module()
+        created = []
+        orig_ntf = mod.tempfile.NamedTemporaryFile
+
+        def tracking_ntf(*args, **kwargs):
+            tmp = orig_ntf(*args, **kwargs)
+            created.append(tmp.name)
+            return tmp
+
+        bad_file = mock.Mock()
+        bad_file.name = "broken.txt"
+        bad_file.getvalue.side_effect = RuntimeError("read failed")
+        with mock.patch.object(mod.tempfile, "NamedTemporaryFile", side_effect=tracking_ntf):
+            with self.assertRaisesRegex(RuntimeError, "read failed"):
+                mod.load_docs([bad_file])
+        self.assertEqual(len(created), 1)
+        self.assertFalse(os.path.exists(created[0]))
+
+    def test_answer_rejects_blank_question_and_short_circuits_empty_hits(self):
+        mod, _, _ = _load_app_module()
+        retriever = mock.Mock()
+        for bad in (None, "", "   "):
+            with self.assertRaisesRegex(ValueError, "Question cannot be blank"):
+                list(mod.answer(bad, retriever, "llama3.1:8b"))
+        retriever.invoke.assert_not_called()
+
+        retriever.invoke.return_value = []
+        mod.ChatOllama.reset_mock()
+        reply = "".join(mod.answer("anything", retriever, "llama3.1:8b"))
+        self.assertIn("No relevant passages", reply)
+        mod.ChatOllama.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
