@@ -146,6 +146,26 @@ class FastRagCodeTests(unittest.TestCase):
         q_filter = vdb.client.query_points.call_args.kwargs["query_filter"]
         self.assertIsNotNone(q_filter)
 
+    def test_rag_guards_blank_query_and_malformed_payloads(self):
+        mod, _ = _load_rag_code()
+        retriever = mock.Mock()
+        rag = mod.RAG(retriever=retriever)
+        for bad in (None, "", "   ", 123):
+            with self.assertRaisesRegex(ValueError, "blank"):
+                rag.query(bad)
+        retriever.search.assert_not_called()
+
+        retriever.search.return_value = [
+            mock.Mock(payload="not-a-dict"),
+            mock.Mock(payload={"context": 123}),
+        ]
+        self.assertEqual(rag.generate_context("q"), "")
+        retriever.search.return_value = [
+            mock.Mock(payload={"context": "chunk 1"}),
+            mock.Mock(payload={"context": "chunk 2"}),
+        ]
+        self.assertEqual(rag.generate_context("q"), "chunk 1\n\n---\n\nchunk 2")
+
 
 if __name__ == "__main__":
     unittest.main()

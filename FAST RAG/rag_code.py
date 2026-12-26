@@ -181,10 +181,20 @@ class RAG:
 
     def generate_context(self, query):
         result = self.retriever.search(query)
-        contexts = [(entry.payload or {}).get("context", "") for entry in result[:2]]
-        return "\n\n---\n\n".join(c for c in contexts if c)
+        contexts = []
+        for entry in result[:2]:
+            payload = getattr(entry, "payload", None)
+            if not isinstance(payload, dict):
+                continue
+            text = payload.get("context")
+            if isinstance(text, str) and text.strip():
+                contexts.append(text)
+        return "\n\n---\n\n".join(contexts)
 
     def query(self, query):
-        context = self.generate_context(query=query)
-        prompt = self.qa_prompt_tmpl_str.format(context=context, query=query)
+        cleaned = (query or "").strip() if isinstance(query, str) else ""
+        if not cleaned:
+            raise ValueError("Query must not be blank.")
+        context = self.generate_context(query=cleaned)
+        prompt = self.qa_prompt_tmpl_str.format(context=context, query=cleaned)
         return self.llm.stream_complete(prompt)
