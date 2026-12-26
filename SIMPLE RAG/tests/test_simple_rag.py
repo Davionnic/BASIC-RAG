@@ -160,6 +160,14 @@ class SimpleRagTests(unittest.TestCase):
                 mod.build_index()
             self.assertIn("No readable documents", str(ctx.exception))
 
+            blank_doc = mock.Mock(text="   \n\t  ")
+            mod.SimpleDirectoryReader.return_value.load_data.return_value = [blank_doc]
+            with mock.patch.object(mod, "VectorStoreIndex") as vs_mock:
+                with self.assertRaises(SystemExit) as ctx:
+                    mod.build_index()
+                vs_mock.from_documents.assert_not_called()
+            self.assertIn("No readable documents", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

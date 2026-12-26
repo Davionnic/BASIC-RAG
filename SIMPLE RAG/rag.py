@@ -54,7 +54,7 @@ def build_index() -> VectorStoreIndex:
 
     print(f"Reading documents from '{config.DATA_DIR}/' ...")
     documents = SimpleDirectoryReader(config.DATA_DIR).load_data()
-    if not documents:
+    if not documents or not any((getattr(doc, "text", "") or "").strip() for doc in documents):
         sys.exit(
             f"No readable documents were loaded from '{config.DATA_DIR}/'. "
             "Check file formats and permissions and try again."
