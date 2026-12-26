@@ -130,6 +130,8 @@ if prompt := st.chat_input("Ask a question about the repo"):
         st.warning("Enter a GitHub repo URL and click **Ingest repo** first.")
         st.stop()
 
+    st.chat_message("user").write(cleaned)
+
     with st.chat_message("assistant"):
         try:
             configure_llm(backend, chat_model)
