@@ -123,12 +123,12 @@ for role, text in st.session_state.messages:
     st.chat_message(role).write(text)
 
 if prompt := st.chat_input("Ask a question about the repo"):
+    cleaned = prompt.strip()
+    if not cleaned:
+        st.stop()
     if "index" not in st.session_state:
         st.warning("Enter a GitHub repo URL and click **Ingest repo** first.")
         st.stop()
-
-    st.session_state.messages.append(("user", prompt))
-    st.chat_message("user").write(prompt)
 
     with st.chat_message("assistant"):
         try:
@@ -136,8 +136,9 @@ if prompt := st.chat_input("Ask a question about the repo"):
             query_engine = st.session_state.index.as_query_engine(
                 streaming=True, similarity_top_k=4
             )
-            response = query_engine.query(prompt)
+            response = query_engine.query(cleaned)
             reply = st.write_stream(response.response_gen)
+            st.session_state.messages.append(("user", cleaned))
             st.session_state.messages.append(("assistant", reply))
         except Exception as e:
             st.error(f"Generation failed (is Ollama running / is OPENAI_API_KEY set?): {e}")

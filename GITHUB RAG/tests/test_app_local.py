@@ -122,6 +122,11 @@ class GithubRagTests(unittest.TestCase):
             "https://github.com/a/b", include_patterns=None, exclude_patterns=None
         )
 
+    def test_chat_handler_strips_blank_and_avoids_orphan_user_messages(self):
+        src = APP_PATH.read_text(encoding="utf-8")
+        self.assertIn("cleaned = prompt.strip()", src)
+        self.assertLess(src.index("reply = st.write_stream"), src.index('messages.append(("user", cleaned))'))
+
 
 if __name__ == "__main__":
     unittest.main()
