@@ -37,8 +37,8 @@ def configure_llm(backend: str, chat_model: str) -> None:
 
 
 def configure_models(backend: str, chat_model: str) -> None:
-    Settings.embed_model = HuggingFaceEmbedding(model_name=EMBED_MODEL)
     configure_llm(backend, chat_model)
+    Settings.embed_model = HuggingFaceEmbedding(model_name=EMBED_MODEL)
 
 
 def parse_patterns(raw: str):

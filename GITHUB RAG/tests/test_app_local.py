@@ -98,6 +98,13 @@ class GithubRagTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported backend"):
             mod.configure_llm("Anthropic", "claude")
 
+    def test_configure_models_validates_llm_before_loading_embeddings(self):
+        mod, _ = _load_github_rag_app()
+        mod.HuggingFaceEmbedding.reset_mock()
+        with self.assertRaisesRegex(ValueError, "Unsupported backend"):
+            mod.configure_models("Anthropic", "claude")
+        mod.HuggingFaceEmbedding.assert_not_called()
+
     def test_build_index_validates_url_and_guards_none_content(self):
         mod, _ = _load_github_rag_app()
         for bad_url in (
