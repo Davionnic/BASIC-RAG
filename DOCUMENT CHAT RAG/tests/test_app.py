@@ -89,6 +89,108 @@ def _load_app_module():
     return mod, created_paths, fake_vs.FAISS
 
 
+class _StopRun(BaseException):
+    """Stands in for Streamlit's stop signal, which is a BaseException."""
+
+
+class _SessionState(dict):
+    def __getattr__(self, key):
+        try:
+            return self[key]
+        except KeyError:
+            raise AttributeError(key) from None
+
+    def __setattr__(self, key, value):
+        self[key] = value
+
+
+class _Ctx:
+    def __init__(self, events, role=None):
+        self.events = events
+        self.role = role
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def write(self, text):
+        self.events.append(("write", self.role, text))
+
+
+def _run_chat(prompt, session, fail=False):
+    """Execute app.py top to bottom with a fake Streamlit and a fake retriever.
+
+    Returns the fake Streamlit module (with the recorded UI events) and the
+    questions the retriever was asked.
+    """
+    events = []
+    st = types.ModuleType("streamlit")
+    st.events = events
+    st.session_state = _SessionState(session)
+    for name in ("set_page_config", "title", "header", "caption", "success"):
+        setattr(st, name, lambda *a, **kw: None)
+    st.text_input = lambda label, value="": value
+    st.file_uploader = lambda *a, **kw: None
+    st.button = lambda *a, **kw: False
+    st.chat_input = lambda *a, **kw: prompt
+    st.sidebar = _Ctx(events)
+    st.spinner = lambda *a, **kw: _Ctx(events)
+    st.chat_message = lambda role: _Ctx(events, role)
+
+    def stop():
+        events.append(("stop",))
+        raise _StopRun()
+
+    st.stop = stop
+    st.warning = lambda msg: events.append(("warning", msg))
+    st.error = lambda msg: events.append(("error", msg))
+    st.write_stream = lambda chunks: "".join(chunks)
+
+    asked = []
+    retriever = mock.Mock()
+
+    def invoke(question):
+        asked.append(question)
+        return [types.SimpleNamespace(page_content="fact", metadata={"source": "notes.txt"})]
+
+    retriever.invoke.side_effect = invoke
+    if session.get("retriever") == "fake":
+        st.session_state["retriever"] = retriever
+
+    chat = mock.MagicMock()
+    if fail:
+        chat.return_value.stream.side_effect = RuntimeError("ollama down")
+    else:
+        chat.return_value.stream.return_value = [types.SimpleNamespace(content="reply text")]
+
+    modules = {"streamlit": st}
+    for name in (
+        "langchain_community",
+        "langchain_community.document_loaders",
+        "langchain_community.vectorstores",
+        "langchain_ollama",
+        "langchain_text_splitters",
+    ):
+        modules[name] = types.ModuleType(name)
+    modules["langchain_community.document_loaders"].PyPDFLoader = object
+    modules["langchain_community.document_loaders"].TextLoader = object
+    modules["langchain_community.vectorstores"].FAISS = mock.MagicMock()
+    modules["langchain_ollama"].ChatOllama = chat
+    modules["langchain_ollama"].OllamaEmbeddings = mock.MagicMock()
+    modules["langchain_text_splitters"].RecursiveCharacterTextSplitter = object
+
+    with mock.patch.dict(sys.modules, modules):
+        spec = importlib.util.spec_from_file_location("doc_chat_app_under_test", APP_PATH)
+        mod = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(mod)
+        except _StopRun:
+            pass
+    return st, asked
+
+
 class DocumentChatTests(unittest.TestCase):
     def test_load_docs_cleans_up_temp_file_and_handles_no_extension(self):
         mod, created_paths, _ = _load_app_module()
@@ -165,12 +267,29 @@ class DocumentChatTests(unittest.TestCase):
         mod.ChatOllama.assert_not_called()
 
     def test_chat_handler_strips_blank_and_avoids_orphan_user_messages(self):
-        src = APP_PATH.read_text(encoding="utf-8")
-        self.assertIn("cleaned = prompt.strip()", src)
-        self.assertLess(
-            src.index("reply = st.write_stream"),
-            src.index('messages.append(("user", cleaned))'),
+        # A whitespace-only prompt stops before retrieval and stores nothing.
+        st, asked = _run_chat("   ", {"messages": [], "retriever": "fake"})
+        self.assertIn(("stop",), st.events)
+        self.assertEqual(asked, [])
+        self.assertEqual(st.session_state.messages, [])
+        self.assertFalse([e for e in st.events if e[0] == "write"])
+
+        # A padded prompt is shown trimmed during the turn, the trimmed text is
+        # what gets retrieved, and the turn is stored as user then assistant.
+        st, asked = _run_chat("  hello  ", {"messages": [], "retriever": "fake"})
+        self.assertIn(("write", "user", "hello"), st.events)
+        self.assertEqual(asked, ["hello"])
+        self.assertEqual(
+            st.session_state.messages,
+            [("user", "hello"), ("assistant", "reply text")],
         )
+
+        # If generation fails, the user message was shown but is not left
+        # stored without an answer.
+        st, asked = _run_chat("hello", {"messages": [], "retriever": "fake"}, fail=True)
+        self.assertIn(("write", "user", "hello"), st.events)
+        self.assertTrue([e for e in st.events if e[0] == "error"])
+        self.assertEqual(st.session_state.messages, [])
 
 
 if __name__ == "__main__":
