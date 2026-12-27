@@ -107,6 +107,32 @@ class SimpleRagTests(unittest.TestCase):
         self.assertIn("(n/a) notes.md", buf.getvalue())
         self.assertIn("(n/a) other.md", buf.getvalue())
 
+    def test_answer_guards_malformed_source_metadata_content_and_score(self):
+        mod = _load_rag()
+        bad_node = mock.Mock()
+        bad_node.metadata = None
+        bad_node.score = True
+        bad_node.get_content.return_value = None
+
+        blank_name_node = mock.Mock()
+        blank_name_node.metadata = {"file_name": "   "}
+        blank_name_node.score = "0.5"
+        blank_name_node.get_content.return_value = "snippet ok"
+
+        response = mock.Mock()
+        response.__str__ = lambda self: "Answer"
+        response.source_nodes = [bad_node, blank_name_node]
+
+        engine = mock.Mock()
+        engine.query.return_value = response
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            mod.answer(engine, "Question?")
+        out = buf.getvalue()
+        self.assertIn("[1] (n/a) unknown:", out)
+        self.assertIn("[2] (n/a) unknown: snippet ok...", out)
+
     def test_get_index_rebuilds_when_storage_is_incomplete(self):
         import tempfile
 

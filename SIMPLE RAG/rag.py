@@ -101,11 +101,21 @@ def answer(query_engine, question: str) -> None:
         print("-" * 70)
         print("Sources:")
         for i, node in enumerate(sources, start=1):
-            file_name = node.metadata.get("file_name", "unknown")
-            snippet = node.get_content().strip().replace("\n", " ")[:140]
+            meta = node.metadata if isinstance(node.metadata, dict) else {}
+            raw_name = meta.get("file_name")
+            file_name = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else "unknown"
+            raw_content = node.get_content()
+            snippet = (
+                (raw_content if isinstance(raw_content, str) else "")
+                .strip()
+                .replace("\n", " ")[:140]
+            )
+            score = node.score
             score_text = (
-                f"{node.score:.3f}"
-                if node.score is not None and math.isfinite(node.score)
+                f"{score:.3f}"
+                if isinstance(score, (int, float))
+                and not isinstance(score, bool)
+                and math.isfinite(score)
                 else "n/a"
             )
             print(f"  [{i}] ({score_text}) {file_name}: {snippet}...")
