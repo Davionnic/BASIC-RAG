@@ -69,6 +69,14 @@ class FastRagUploadTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_file_key("s1", bad_name, b"v1")
 
+    def test_chat_handler_strips_blank_and_avoids_orphan_user_messages(self):
+        src = APP_PATH.read_text(encoding="utf-8")
+        self.assertIn("cleaned = prompt.strip()", src)
+        self.assertLess(
+            src.index("streaming_response = active_engine.query(cleaned)"),
+            src.index('messages.append({"role": "user", "content": cleaned})'),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

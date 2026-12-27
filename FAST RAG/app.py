@@ -125,6 +125,9 @@ for message in st.session_state.messages:
         st.markdown(message["content"])
 
 if prompt := st.chat_input("What's up?"):
+    cleaned = prompt.strip()
+    if not cleaned:
+        st.stop()
     if not st.session_state.get("file_cache"):
         st.warning("Upload a PDF in the sidebar first.")
         st.stop()
@@ -134,15 +137,14 @@ if prompt := st.chat_input("What's up?"):
         iter(st.session_state.file_cache.values())
     )
 
-    st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
-        st.markdown(prompt)
+        st.markdown(cleaned)
 
     with st.chat_message("assistant"):
         message_placeholder = st.empty()
         full_response = ""
         try:
-            streaming_response = active_engine.query(prompt)
+            streaming_response = active_engine.query(cleaned)
 
             for chunk in streaming_response:
                 if chunk.delta:
@@ -150,6 +152,7 @@ if prompt := st.chat_input("What's up?"):
                     message_placeholder.markdown(full_response + "▌")
 
             message_placeholder.markdown(full_response)
+            st.session_state.messages.append({"role": "user", "content": cleaned})
             st.session_state.messages.append({"role": "assistant", "content": full_response})
         except Exception as e:
             st.error(f"Query failed (check SAMBANOVA_API_KEY and Qdrant): {e}")
