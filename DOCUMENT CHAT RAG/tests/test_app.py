@@ -164,6 +164,14 @@ class DocumentChatTests(unittest.TestCase):
         self.assertIn("No relevant passages", reply)
         mod.ChatOllama.assert_not_called()
 
+    def test_chat_handler_strips_blank_and_avoids_orphan_user_messages(self):
+        src = APP_PATH.read_text(encoding="utf-8")
+        self.assertIn("cleaned = prompt.strip()", src)
+        self.assertLess(
+            src.index("reply = st.write_stream"),
+            src.index('messages.append(("user", cleaned))'),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

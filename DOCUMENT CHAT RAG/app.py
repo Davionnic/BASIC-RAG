@@ -105,16 +105,19 @@ for role, text in st.session_state.messages:
     st.chat_message(role).write(text)
 
 if prompt := st.chat_input("Ask a question about your documents"):
+    cleaned = prompt.strip()
+    if not cleaned:
+        st.stop()
     if "retriever" not in st.session_state:
         st.warning("Upload documents and click **Process documents** first.")
         st.stop()
-    st.session_state.messages.append(("user", prompt))
-    st.chat_message("user").write(prompt)
+    st.chat_message("user").write(cleaned)
     with st.chat_message("assistant"):
         try:
             reply = st.write_stream(
-                answer(prompt, st.session_state.retriever, chat_model)
+                answer(cleaned, st.session_state.retriever, chat_model)
             )
+            st.session_state.messages.append(("user", cleaned))
             st.session_state.messages.append(("assistant", reply))
         except Exception as e:
             st.error(f"Generation failed (is Ollama running?): {e}")
