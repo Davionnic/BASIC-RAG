@@ -54,7 +54,9 @@ def build_index() -> VectorStoreIndex:
 
     print(f"Reading documents from '{config.DATA_DIR}/' ...")
     documents = SimpleDirectoryReader(config.DATA_DIR).load_data()
-    if not documents or not any((getattr(doc, "text", "") or "").strip() for doc in documents):
+    if not documents or not any(
+        isinstance(getattr(doc, "text", None), str) and doc.text.strip() for doc in documents
+    ):
         sys.exit(
             f"No readable documents were loaded from '{config.DATA_DIR}/'. "
             "Check file formats and permissions and try again."
@@ -96,21 +98,24 @@ def answer(query_engine, question: str) -> None:
     print("-" * 70)
     print(f"A: {response}")
 
-    sources = getattr(response, "source_nodes", []) or []
+    raw_sources = getattr(response, "source_nodes", None)
+    sources = raw_sources if isinstance(raw_sources, (list, tuple)) else []
     if sources:
         print("-" * 70)
         print("Sources:")
         for i, node in enumerate(sources, start=1):
-            meta = node.metadata if isinstance(node.metadata, dict) else {}
+            raw_meta = getattr(node, "metadata", None)
+            meta = raw_meta if isinstance(raw_meta, dict) else {}
             raw_name = meta.get("file_name")
             file_name = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else "unknown"
-            raw_content = node.get_content()
+            getter = getattr(node, "get_content", None)
+            raw_content = getter() if callable(getter) else ""
             snippet = (
                 (raw_content if isinstance(raw_content, str) else "")
                 .strip()
                 .replace("\n", " ")[:140]
             )
-            score = node.score
+            score = getattr(node, "score", None)
             score_text = (
                 f"{score:.3f}"
                 if isinstance(score, (int, float))

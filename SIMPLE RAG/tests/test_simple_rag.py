@@ -133,6 +133,18 @@ class SimpleRagTests(unittest.TestCase):
         self.assertIn("[1] (n/a) unknown:", out)
         self.assertIn("[2] (n/a) unknown: snippet ok...", out)
 
+        response.source_nodes = 42
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            mod.answer(engine, "Question?")
+        self.assertIn("A: Answer", buf2.getvalue())
+
+        response.source_nodes = [None]
+        buf3 = io.StringIO()
+        with contextlib.redirect_stdout(buf3):
+            mod.answer(engine, "Question?")
+        self.assertIn("[1] (n/a) unknown:", buf3.getvalue())
+
     def test_get_index_rebuilds_when_storage_is_incomplete(self):
         import tempfile
 
