@@ -116,6 +116,10 @@ class GithubRagTests(unittest.TestCase):
             "https://github.com",
             "https://github.com/only-owner",
             "https://example.com/a/b",
+            "https://github.com/owner/.",
+            "https://github.com/owner/..",
+            "https://github.com/   /repo",
+            123,
         ):
             with mock.patch.object(mod, "ingest") as mocked:
                 with self.assertRaisesRegex(ValueError, "valid http"):

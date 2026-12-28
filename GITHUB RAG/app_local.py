@@ -49,14 +49,15 @@ def parse_patterns(raw: str):
 
 
 def validate_repo_url(repo_url: str) -> str:
-    cleaned = (repo_url or "").strip()
+    cleaned = repo_url.strip() if isinstance(repo_url, str) else ""
     parsed = urlparse(cleaned)
     host = (parsed.hostname or "").lower()
-    parts = [p for p in parsed.path.split("/") if p]
+    parts = [p.strip() for p in parsed.path.split("/") if p.strip()]
     if (
         parsed.scheme not in {"http", "https"}
         or host not in {"github.com", "www.github.com"}
         or len(parts) < 2
+        or any(p in {".", ".."} for p in parts[:2])
     ):
         raise ValueError("Enter a valid http(s) GitHub repository URL (https://github.com/owner/repo).")
     return cleaned
