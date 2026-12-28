@@ -109,6 +109,14 @@ class FastRagCodeTests(unittest.TestCase):
             vdb.ingest_data(mock.Mock(contexts=["a"], embeddings=[[0.1, 0.2, 0.3]]))
         vdb.client.upload_collection.assert_not_called()
 
+    def test_generate_context_handles_non_sequence_search_result(self):
+        mod, _ = _load_rag_code()
+        rag = object.__new__(mod.RAG)
+        rag.retriever = mock.Mock()
+        for bad in (None, 42, {"hits": []}):
+            rag.retriever.search.return_value = bad
+            self.assertEqual(rag.generate_context("q"), "")
+
     def test_ingest_and_search_isolate_doc_id(self):
         mod, _ = _load_rag_code()
         vdb = mod.QdrantVDB_QB("docs", vector_dim=1, batch_size=2)

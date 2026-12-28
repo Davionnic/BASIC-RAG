@@ -181,6 +181,8 @@ class RAG:
 
     def generate_context(self, query):
         result = self.retriever.search(query)
+        if not isinstance(result, (list, tuple)):
+            return ""
         contexts = []
         for entry in result[:2]:
             payload = getattr(entry, "payload", None)
