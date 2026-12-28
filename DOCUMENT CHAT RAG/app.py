@@ -69,7 +69,16 @@ def answer(question, retriever, chat_model):
     if not hits:
         yield "No relevant passages were found in the uploaded documents."
         return
-    context = "\n\n".join(f"[{d.metadata.get('source', '?')}]\n{d.page_content}" for d in hits)
+    parts = []
+    for d in hits:
+        raw_meta = getattr(d, "metadata", None)
+        meta = raw_meta if isinstance(raw_meta, dict) else {}
+        raw_source = meta.get("source")
+        source = raw_source.strip() if isinstance(raw_source, str) and raw_source.strip() else "?"
+        content = getattr(d, "page_content", None)
+        content_text = content if isinstance(content, str) else ""
+        parts.append(f"[{source}]\n{content_text}")
+    context = "\n\n".join(parts)
     messages = [
         ("system", SYSTEM_PROMPT),
         ("human", f"Context:\n{context}\n\nQuestion: {cleaned}"),

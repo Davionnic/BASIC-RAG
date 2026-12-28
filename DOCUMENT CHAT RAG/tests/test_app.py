@@ -266,6 +266,22 @@ class DocumentChatTests(unittest.TestCase):
         self.assertIn("No relevant passages", reply)
         mod.ChatOllama.assert_not_called()
 
+    def test_answer_guards_malformed_hit_metadata_and_content(self):
+        mod, _, _ = _load_app_module()
+        retriever = mock.Mock()
+        retriever.invoke.return_value = [
+            types.SimpleNamespace(metadata=None, page_content="fact A"),
+            types.SimpleNamespace(metadata={"source": "  "}, page_content=None),
+            types.SimpleNamespace(metadata={"source": " doc.md "}, page_content="fact B"),
+        ]
+        mod.ChatOllama.return_value.stream.return_value = [mock.Mock(content="ok")]
+        self.assertEqual(list(mod.answer("q", retriever, "llama3.1:8b")), ["ok"])
+        sent_messages = mod.ChatOllama.return_value.stream.call_args.args[0]
+        human_text = sent_messages[1][1]
+        self.assertIn("[?]\nfact A", human_text)
+        self.assertIn("[?]\n\n", human_text)
+        self.assertIn("[doc.md]\nfact B", human_text)
+
     def test_chat_handler_strips_blank_and_avoids_orphan_user_messages(self):
         # A whitespace-only prompt stops before retrieval and stores nothing.
         st, asked = _run_chat("   ", {"messages": [], "retriever": "fake"})
