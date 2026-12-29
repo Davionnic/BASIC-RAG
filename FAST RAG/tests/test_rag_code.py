@@ -98,6 +98,26 @@ class FastRagCodeTests(unittest.TestCase):
             mod.QdrantVDB_QB("docs", vector_dim=0)
         with self.assertRaisesRegex(ValueError, "batch_size"):
             mod.QdrantVDB_QB("docs", batch_size=-1)
+        for bad_int in (True, False, 1.5, "2"):
+            with self.assertRaisesRegex(ValueError, "batch_size"):
+                list(mod.batch_iterate([1, 2], bad_int))
+            with self.assertRaisesRegex(ValueError, "vector_dim"):
+                mod.QdrantVDB_QB("docs", vector_dim=bad_int)
+            with self.assertRaisesRegex(ValueError, "batch_size"):
+                mod.QdrantVDB_QB("docs", batch_size=bad_int)
+        for bad_str in (123, "   ", None):
+            with self.assertRaisesRegex(ValueError, "collection_name"):
+                mod.QdrantVDB_QB(bad_str)
+        mod.HuggingFaceEmbedding.reset_mock()
+        for bad_model in ("   ", 123, None):
+            with self.assertRaisesRegex(ValueError, "embed_model_name"):
+                mod.EmbedData(embed_model_name=bad_model)
+        mod.HuggingFaceEmbedding.assert_not_called()
+        mod.SambaNovaCloud.reset_mock()
+        for bad_llm in ("   ", 123, None):
+            with self.assertRaisesRegex(ValueError, "llm_name"):
+                mod.RAG(mock.Mock(), llm_name=bad_llm)
+        mod.SambaNovaCloud.assert_not_called()
 
         vdb = mod.QdrantVDB_QB("docs", vector_dim=2)
         vdb.client = mock.MagicMock()

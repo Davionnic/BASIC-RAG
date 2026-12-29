@@ -9,17 +9,28 @@ from qdrant_client import QdrantClient, models
 _EMBEDDED_CLIENT = None
 
 
+def _require_positive_int(value, name):
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
+def _require_non_blank_str(value, name):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} cannot be blank")
+    return value.strip()
+
+
 def batch_iterate(lst, batch_size):
-    if batch_size <= 0:
-        raise ValueError("batch_size must be positive")
+    batch_size = _require_positive_int(batch_size, "batch_size")
     for i in range(0, len(lst), batch_size):
         yield lst[i : i + batch_size]
 
 
 class EmbedData:
     def __init__(self, embed_model_name="BAAI/bge-large-en-v1.5", batch_size=32):
-        if batch_size <= 0:
-            raise ValueError("batch_size must be positive")
+        embed_model_name = _require_non_blank_str(embed_model_name, "embed_model_name")
+        batch_size = _require_positive_int(batch_size, "batch_size")
         self.embed_model_name = embed_model_name
         self.embed_model = HuggingFaceEmbedding(
             model_name=self.embed_model_name,
@@ -39,16 +50,9 @@ class EmbedData:
 
 class QdrantVDB_QB:
     def __init__(self, collection_name, vector_dim=1024, batch_size=512):
-        collection_name = (collection_name or "").strip()
-        if not collection_name:
-            raise ValueError("collection_name cannot be blank")
-        if vector_dim <= 0:
-            raise ValueError("vector_dim must be positive")
-        if batch_size <= 0:
-            raise ValueError("batch_size must be positive")
-        self.collection_name = collection_name
-        self.batch_size = batch_size
-        self.vector_dim = vector_dim
+        self.collection_name = _require_non_blank_str(collection_name, "collection_name")
+        self.vector_dim = _require_positive_int(vector_dim, "vector_dim")
+        self.batch_size = _require_positive_int(batch_size, "batch_size")
 
     def define_client(self):
         global _EMBEDDED_CLIENT
@@ -162,7 +166,7 @@ class Retriever:
 class RAG:
     def __init__(self, retriever, llm_name="Meta-Llama-3.3-70B-Instruct"):
         self.retriever = retriever
-        self.llm_name = llm_name
+        self.llm_name = _require_non_blank_str(llm_name, "llm_name")
         self.llm = SambaNovaCloud(
             model=self.llm_name,
             temperature=0.7,
