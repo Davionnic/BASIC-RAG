@@ -140,7 +140,10 @@ def interactive_loop(query_engine) -> None:
             continue
         if question.lower() in {"exit", "quit"}:
             break
-        answer(query_engine, question)
+        try:
+            answer(query_engine, question)
+        except Exception as exc:  # noqa: BLE001 - keep interactive REPL alive on transient errors
+            print(f"Error: {exc}", file=sys.stderr)
 
 
 def main() -> None:

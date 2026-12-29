@@ -206,6 +206,25 @@ class SimpleRagTests(unittest.TestCase):
                 vs_mock.from_documents.assert_not_called()
             self.assertIn("No readable documents", str(ctx.exception))
 
+    def test_interactive_loop_recovers_from_query_error(self):
+        mod = _load_rag()
+        ok_resp = mock.Mock()
+        ok_resp.__str__ = lambda self: "Second answer"
+        ok_resp.source_nodes = []
+        engine = mock.Mock()
+        engine.query.side_effect = [RuntimeError("ollama timeout"), ok_resp]
+
+        out = io.StringIO()
+        err = io.StringIO()
+        with (
+            mock.patch("builtins.input", side_effect=["q1", "q2", "exit"]),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            mod.interactive_loop(engine)
+        self.assertIn("ollama timeout", err.getvalue())
+        self.assertIn("Second answer", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
