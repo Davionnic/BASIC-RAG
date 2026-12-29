@@ -65,7 +65,8 @@ def answer(question, retriever, chat_model):
     chat_model = (chat_model or "").strip()
     if not chat_model:
         raise ValueError("Chat model name cannot be blank.")
-    hits = retriever.invoke(cleaned)
+    raw_hits = retriever.invoke(cleaned)
+    hits = raw_hits if isinstance(raw_hits, (list, tuple)) else []
     if not hits:
         yield "No relevant passages were found in the uploaded documents."
         return
@@ -84,8 +85,9 @@ def answer(question, retriever, chat_model):
         ("human", f"Context:\n{context}\n\nQuestion: {cleaned}"),
     ]
     for chunk in ChatOllama(model=chat_model, temperature=0).stream(messages):
-        if chunk.content:
-            yield chunk.content
+        content = getattr(chunk, "content", None)
+        if isinstance(content, str) and content:
+            yield content
 
 
 st.set_page_config(page_title="Chat with your docs", page_icon="📄")

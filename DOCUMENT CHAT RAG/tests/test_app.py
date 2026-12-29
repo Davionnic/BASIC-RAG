@@ -282,6 +282,26 @@ class DocumentChatTests(unittest.TestCase):
         self.assertIn("[?]\n\n", human_text)
         self.assertIn("[doc.md]\nfact B", human_text)
 
+    def test_answer_guards_non_sequence_hits_and_non_string_stream_chunks(self):
+        mod, _, _ = _load_app_module()
+        retriever = mock.Mock()
+        for bad_hits in (42, {"hits": []}, "text"):
+            mod.ChatOllama.reset_mock()
+            retriever.invoke.return_value = bad_hits
+            reply = "".join(mod.answer("q", retriever, "llama3.1:8b"))
+            self.assertIn("No relevant passages", reply)
+            mod.ChatOllama.assert_not_called()
+
+        retriever.invoke.return_value = [types.SimpleNamespace(metadata={"source": "a.txt"}, page_content="x")]
+        mod.ChatOllama.return_value.stream.return_value = [
+            types.SimpleNamespace(),
+            types.SimpleNamespace(content=123),
+            types.SimpleNamespace(content=["part"]),
+            types.SimpleNamespace(content=""),
+            types.SimpleNamespace(content="ok"),
+        ]
+        self.assertEqual(list(mod.answer("q", retriever, "llama3.1:8b")), ["ok"])
+
     def test_chat_handler_strips_blank_and_avoids_orphan_user_messages(self):
         # A whitespace-only prompt stops before retrieval and stores nothing.
         st, asked = _run_chat("   ", {"messages": [], "retriever": "fake"})
