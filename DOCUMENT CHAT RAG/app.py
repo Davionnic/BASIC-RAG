@@ -16,7 +16,12 @@ SYSTEM_PROMPT = (
 
 
 def _safe_source_name(name):
-    safe = Path((name or "").replace("\\", "/")).name.strip()
+    if name is not None and not isinstance(name, str):
+        raise ValueError(f"Invalid upload filename: {name!r}")
+    normalized = (name or "").replace("\\", "/")
+    if "\x00" in normalized or normalized.endswith(("/", "/.")):
+        raise ValueError(f"Invalid upload filename: {name!r}")
+    safe = Path(normalized).name.strip()
     if safe in {"", ".", ".."}:
         raise ValueError(f"Invalid upload filename: {name!r}")
     return safe

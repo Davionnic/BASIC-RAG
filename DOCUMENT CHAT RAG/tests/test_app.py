@@ -211,7 +211,7 @@ class DocumentChatTests(unittest.TestCase):
         docs = mod.load_docs([_FakeUploadedFile(r"sub\dir\notes.md", b"hi")])
         self.assertEqual(docs[0].metadata["source"], "notes.md")
         self.assertFalse(os.path.exists(created_paths[0]))
-        for bad in ("", " ", ".", "..", "/", "\\"):
+        for bad in ("", " ", ".", "..", "/", "\\", 123, "bad\x00.txt", "dir/notes.txt/", "dir/notes.txt/."):
             with self.assertRaises(ValueError):
                 mod.load_docs([_FakeUploadedFile(bad, b"x")])
 
