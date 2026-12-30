@@ -147,12 +147,16 @@ if prompt := st.chat_input("What's up?"):
             streaming_response = active_engine.query(cleaned)
 
             for chunk in streaming_response:
-                if chunk.delta:
-                    full_response += chunk.delta
+                delta = getattr(chunk, "delta", None)
+                if isinstance(delta, str) and delta:
+                    full_response += delta
                     message_placeholder.markdown(full_response + "▌")
 
-            message_placeholder.markdown(full_response)
-            st.session_state.messages.append({"role": "user", "content": cleaned})
-            st.session_state.messages.append({"role": "assistant", "content": full_response})
+            if not full_response.strip():
+                st.error("Query returned an empty response. Please try again.")
+            else:
+                message_placeholder.markdown(full_response)
+                st.session_state.messages.append({"role": "user", "content": cleaned})
+                st.session_state.messages.append({"role": "assistant", "content": full_response})
         except Exception as e:
             st.error(f"Query failed (check SAMBANOVA_API_KEY and Qdrant): {e}")

@@ -67,7 +67,7 @@ class _Ctx:
         return _Ctx(self.events, "placeholder")
 
 
-def _run_chat(prompt, session, fail=False):
+def _run_chat(prompt, session, fail=False, chunks=None):
     """Execute app.py top to bottom with a fake Streamlit and a fake query engine.
 
     Returns the fake Streamlit module (with the recorded UI events) and the
@@ -103,6 +103,8 @@ def _run_chat(prompt, session, fail=False):
         asked.append(question)
         if fail:
             raise RuntimeError("sambanova down")
+        if chunks is not None:
+            return chunks
         return [types.SimpleNamespace(delta="Hel"), types.SimpleNamespace(delta="lo")]
 
     engine.query.side_effect = query
@@ -199,6 +201,17 @@ class FastRagUploadTests(unittest.TestCase):
         # If the query fails, the user message was shown but is not left
         # stored without an answer.
         st, asked = _run_chat("hello", {"id": "s", "messages": [], "file_cache": "fake"}, fail=True)
+        self.assertIn(("markdown", None, "hello"), st.events)
+        self.assertTrue([e for e in st.events if e[0] == "error"])
+        self.assertEqual(st.session_state.messages, [])
+
+        # Malformed or whitespace-only chunks do not crash or append empty turns.
+        bad_chunks = [
+            types.SimpleNamespace(),
+            types.SimpleNamespace(delta=123),
+            types.SimpleNamespace(delta="   "),
+        ]
+        st, _ = _run_chat("hello", {"id": "s", "messages": [], "file_cache": "fake"}, chunks=bad_chunks)
         self.assertIn(("markdown", None, "hello"), st.events)
         self.assertTrue([e for e in st.events if e[0] == "error"])
         self.assertEqual(st.session_state.messages, [])
