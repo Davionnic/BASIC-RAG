@@ -55,9 +55,11 @@ def validate_repo_url(repo_url: str) -> str:
     parts = [p.strip() for p in parsed.path.split("/") if p.strip()]
     if (
         parsed.scheme not in {"http", "https"}
+        or parsed.username is not None
+        or parsed.password is not None
         or host not in {"github.com", "www.github.com"}
         or len(parts) < 2
-        or any(p in {".", ".."} for p in parts[:2])
+        or any(p in {".", ".."} for p in parts)
     ):
         raise ValueError("Enter a valid http(s) GitHub repository URL (https://github.com/owner/repo).")
     return cleaned

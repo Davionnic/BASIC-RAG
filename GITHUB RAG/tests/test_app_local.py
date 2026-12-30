@@ -118,6 +118,9 @@ class GithubRagTests(unittest.TestCase):
             "https://example.com/a/b",
             "https://github.com/owner/.",
             "https://github.com/owner/..",
+            "https://github.com/owner/repo/..",
+            "https://github.com/owner/repo/./tree",
+            "https://user:pass@github.com/owner/repo",
             "https://github.com/   /repo",
             123,
         ):
