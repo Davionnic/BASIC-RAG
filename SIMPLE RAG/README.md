@@ -75,6 +75,21 @@ The first run reads `data/`, embeds the chunks, and saves the index to
 `storage/`. Later runs load that saved index, so they start much faster. Use
 `--rebuild` whenever you add or edit documents.
 
+## Interactive notebook walkthrough
+
+From this directory, with the same Python environment and Ollama models as above:
+
+```bash
+python -m pip install jupyterlab
+python -m jupyter lab practice.ipynb
+```
+
+Run the cells in order to build a fresh index of the bundled sample, reload it,
+and ask a question with source snippets and relevance scores. The notebook uses a
+temporary corpus and index: it will not overwrite your CLI's `storage/` or index
+any additional documents in `data/`. Edit the question cell to explore retrieval
+further, then run the cleanup cell when finished.
+
 ## Project structure
 
 ```

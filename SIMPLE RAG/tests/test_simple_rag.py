@@ -1,6 +1,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import sys
 import types
@@ -224,6 +225,68 @@ class SimpleRagTests(unittest.TestCase):
             mod.interactive_loop(engine)
         self.assertIn("ollama timeout", err.getvalue())
         self.assertIn("Second answer", out.getvalue())
+
+    def test_notebook_builds_reloads_queries_and_cleans_isolated_index(self):
+        mod = _load_rag()
+        notebook = json.loads((SIMPLE_DIR / "practice.ipynb").read_text(encoding="utf-8"))
+        sample_path = SIMPLE_DIR / "data" / "llamaindex_overview.md"
+        initial_paths = (mod.config.DATA_DIR, mod.config.STORAGE_DIR)
+        documents = []
+        persisted_paths = []
+
+        def load_documents(directory):
+            files = list(Path(directory).iterdir())
+            self.assertEqual([file.name for file in files], [sample_path.name])
+            self.assertNotEqual(files[0].parent, sample_path.parent)
+            doc = types.SimpleNamespace(text=files[0].read_text(encoding="utf-8"))
+            self.assertEqual(doc.text, sample_path.read_text(encoding="utf-8"))
+            documents.append(doc)
+            return types.SimpleNamespace(load_data=lambda: [doc])
+
+        def persist(persist_dir):
+            path = Path(persist_dir)
+            persisted_paths.append(path)
+            path.mkdir()
+            for name in ("docstore.json", "index_store.json", "default__vector_store.json"):
+                (path / name).write_text("{}", encoding="utf-8")
+
+        built_index = mod.VectorStoreIndex.from_documents.return_value
+        built_index.storage_context.persist.side_effect = persist
+        mod.SimpleDirectoryReader.side_effect = load_documents
+        reloaded_index = mod.load_index_from_storage.return_value
+        engine = reloaded_index.as_query_engine.return_value
+        node = mock.Mock(metadata={"file_name": sample_path.name}, score=0.875)
+        node.get_content.return_value = "Loading, Chunking, Embedding, Indexing & Retrieval, Generation"
+        response = mock.Mock(source_nodes=[node])
+        response.__str__ = lambda self: "The five stages of a typical RAG pipeline."
+        engine.query.return_value = response
+
+        cwd = Path.cwd()
+        out = io.StringIO()
+        namespace = {}
+        try:
+            os.chdir(SIMPLE_DIR)
+            with mock.patch.dict(sys.modules, {"rag": mod}), contextlib.redirect_stdout(out):
+                for cell in notebook["cells"]:
+                    if cell["cell_type"] == "code":
+                        exec("".join(cell["source"]), namespace)
+        finally:
+            if "scratch" in namespace:
+                namespace["scratch"].cleanup()
+            os.chdir(cwd)
+
+        mod.Ollama.assert_called_once()
+        mod.OllamaEmbedding.assert_called_once()
+        mod.VectorStoreIndex.from_documents.assert_called_once_with(documents, show_progress=True)
+        self.assertEqual(len(persisted_paths), 1)
+        mod.StorageContext.from_defaults.assert_called_once_with(persist_dir=str(persisted_paths[0]))
+        mod.load_index_from_storage.assert_called_once()
+        reloaded_index.as_query_engine.assert_called_once_with(similarity_top_k=mod.config.TOP_K)
+        engine.query.assert_called_once_with("What are the five stages of a typical RAG pipeline?")
+        self.assertIn("A: The five stages of a typical RAG pipeline.", out.getvalue())
+        self.assertIn("(0.875) llamaindex_overview.md", out.getvalue())
+        self.assertFalse(persisted_paths[0].exists())
+        self.assertEqual((mod.config.DATA_DIR, mod.config.STORAGE_DIR), initial_paths)
 
 
 if __name__ == "__main__":
