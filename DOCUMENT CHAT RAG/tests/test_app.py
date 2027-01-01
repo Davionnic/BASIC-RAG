@@ -119,7 +119,7 @@ class _Ctx:
         self.events.append(("write", self.role, text))
 
 
-def _run_chat(prompt, session, fail=False):
+def _run_chat(prompt, session, fail=False, hits=None, chunks=None, rebuild=False):
     """Execute app.py top to bottom with a fake Streamlit and a fake retriever.
 
     Returns the fake Streamlit module (with the recorded UI events) and the
@@ -132,12 +132,14 @@ def _run_chat(prompt, session, fail=False):
     for name in ("set_page_config", "title", "header", "caption", "success"):
         setattr(st, name, lambda *a, **kw: None)
     st.text_input = lambda label, value="": value
-    st.file_uploader = lambda *a, **kw: None
-    st.button = lambda *a, **kw: False
+    st.file_uploader = lambda *a, **kw: [_FakeUploadedFile("new.txt")] if rebuild else None
+    st.button = lambda *a, **kw: rebuild
     st.chat_input = lambda *a, **kw: prompt
     st.sidebar = _Ctx(events)
     st.spinner = lambda *a, **kw: _Ctx(events)
     st.chat_message = lambda role: _Ctx(events, role)
+    st.expander = lambda title: _Ctx(events, title)
+    st.text = lambda text: events.append(("evidence", text))
 
     def stop():
         events.append(("stop",))
@@ -153,7 +155,9 @@ def _run_chat(prompt, session, fail=False):
 
     def invoke(question):
         asked.append(question)
-        return [types.SimpleNamespace(page_content="fact", metadata={"source": "notes.txt"})]
+        return hits if hits is not None else [
+            types.SimpleNamespace(page_content="fact", metadata={"source": "notes.txt"})
+        ]
 
     retriever.invoke.side_effect = invoke
     if session.get("retriever") == "fake":
@@ -163,7 +167,10 @@ def _run_chat(prompt, session, fail=False):
     if fail:
         chat.return_value.stream.side_effect = RuntimeError("ollama down")
     else:
-        chat.return_value.stream.return_value = [types.SimpleNamespace(content="reply text")]
+        chat.return_value.stream.return_value = [
+            types.SimpleNamespace(content=part)
+            for part in (chunks if chunks is not None else ["reply text"])
+        ]
 
     modules = {"streamlit": st}
     for name in (
@@ -180,6 +187,23 @@ def _run_chat(prompt, session, fail=False):
     modules["langchain_ollama"].ChatOllama = chat
     modules["langchain_ollama"].OllamaEmbeddings = mock.MagicMock()
     modules["langchain_text_splitters"].RecursiveCharacterTextSplitter = object
+    if rebuild:
+        class Loader:
+            def __init__(self, path, **kwargs):
+                pass
+
+            def load(self):
+                return [_FakeDoc("new content")]
+
+        class Splitter:
+            def __init__(self, **kwargs):
+                pass
+
+            def split_documents(self, documents):
+                return documents
+
+        modules["langchain_community.document_loaders"].TextLoader = Loader
+        modules["langchain_text_splitters"].RecursiveCharacterTextSplitter = Splitter
 
     with mock.patch.dict(sys.modules, modules):
         spec = importlib.util.spec_from_file_location("doc_chat_app_under_test", APP_PATH)
@@ -301,6 +325,64 @@ class DocumentChatTests(unittest.TestCase):
             types.SimpleNamespace(content="ok"),
         ]
         self.assertEqual(list(mod.answer("q", retriever, "llama3.1:8b")), ["ok"])
+
+    def test_retrieved_passages_follow_the_answer_on_subsequent_reruns(self):
+        hits = [
+            types.SimpleNamespace(page_content="First fact", metadata={"source": "notes.pdf", "page": 1}),
+            types.SimpleNamespace(page_content="Second fact", metadata={"source": "chapter.md"}),
+            types.SimpleNamespace(page_content=" ", metadata={"source": "blank.txt"}),
+        ]
+        st, asked = _run_chat("what happened?", {"messages": [], "retriever": "fake"}, hits=hits)
+        self.assertEqual(asked, ["what happened?"])
+        self.assertEqual(st.session_state.evidence, {1: [
+            {"source": "notes.pdf", "page": 2, "text": "First fact"},
+            {"source": "chapter.md", "page": None, "text": "Second fact"},
+        ]})
+        expected = [
+            ("evidence", "1. notes.pdf | page 2"),
+            ("evidence", "First fact"),
+            ("evidence", "2. chapter.md"),
+            ("evidence", "Second fact"),
+        ]
+        self.assertEqual([e for e in st.events if e[0] == "evidence"], expected)
+        rerun, asked = _run_chat(None, st.session_state)
+        self.assertEqual(asked, [])
+        self.assertEqual([e for e in rerun.events if e[0] == "evidence"], expected)
+
+        # A second answer has different evidence, without changing the original.
+        next_hit = types.SimpleNamespace(page_content="Third fact", metadata={"source": "new.txt"})
+        subsequent, asked = _run_chat(
+            "followup?", {**rerun.session_state, "retriever": "fake"}, hits=[next_hit]
+        )
+        self.assertEqual(asked, ["followup?"])
+        self.assertEqual(subsequent.session_state.evidence[1], [
+            {"source": "notes.pdf", "page": 2, "text": "First fact"},
+            {"source": "chapter.md", "page": None, "text": "Second fact"},
+        ])
+        self.assertEqual(subsequent.session_state.evidence[3], [
+            {"source": "new.txt", "page": None, "text": "Third fact"},
+        ])
+
+    def test_failed_empty_and_no_hit_turns_do_not_attach_false_evidence(self):
+        for kwargs in ({"fail": True}, {"chunks": [" ", ""]}):
+            st, _ = _run_chat("question", {"messages": [], "retriever": "fake"}, **kwargs)
+            self.assertEqual(st.session_state.messages, [])
+            self.assertEqual(st.session_state.evidence, {})
+            self.assertTrue([event for event in st.events if event[0] == "error"])
+        st, _ = _run_chat("question", {"messages": [], "retriever": "fake"}, hits=[])
+        self.assertIn("No relevant passages", st.session_state.messages[1][1])
+        self.assertEqual(st.session_state.evidence[1], [])
+        self.assertFalse([event for event in st.events if event[0] == "evidence"])
+
+    def test_new_document_collection_clears_old_evidence_and_chat(self):
+        st, _ = _run_chat(
+            None, {"messages": [("user", "q"), ("assistant", "a")],
+                   "evidence": {1: [{"source": "old.txt", "page": None, "text": "old"}]},
+                   "retriever": "fake"}, rebuild=True
+        )
+        self.assertEqual(st.session_state.messages, [])
+        self.assertEqual(st.session_state.evidence, {})
+        self.assertFalse([event for event in st.events if event[0] == "error"])
 
     def test_chat_handler_strips_blank_and_avoids_orphan_user_messages(self):
         # A whitespace-only prompt stops before retrieval and stores nothing.

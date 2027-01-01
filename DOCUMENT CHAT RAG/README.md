@@ -19,4 +19,9 @@ streamlit run app.py
 
 Upload PDF/TXT/MD files in the sidebar, click **Process documents**, then chat.
 
-The answer is grounded in the uploaded files only and cites the source file names.
+The answer is prompted to use only the uploaded files and cite source filenames.
+Expand **Retrieved passages** beneath a response to inspect the exact chunks
+provided to the model, with filenames and 1-based PDF pages where available.
+These are retrieved context, not proof that the model used every passage. They
+remain attached to each turn as you chat and are cleared when you process a
+new document collection.

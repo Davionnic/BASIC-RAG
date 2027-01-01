@@ -63,7 +63,7 @@ def build_retriever(files, embed_model):
     return store.as_retriever(search_kwargs={"k": 4})
 
 
-def answer(question, retriever, chat_model):
+def answer(question, retriever, chat_model, *, on_evidence=None):
     cleaned = (question or "").strip()
     if not cleaned:
         raise ValueError("Question cannot be blank.")
@@ -76,6 +76,7 @@ def answer(question, retriever, chat_model):
         yield "No relevant passages were found in the uploaded documents."
         return
     parts = []
+    evidence = []
     for d in hits:
         raw_meta = getattr(d, "metadata", None)
         meta = raw_meta if isinstance(raw_meta, dict) else {}
@@ -84,6 +85,12 @@ def answer(question, retriever, chat_model):
         content = getattr(d, "page_content", None)
         content_text = content if isinstance(content, str) else ""
         parts.append(f"[{source}]\n{content_text}")
+        if content_text.strip():
+            page = meta.get("page")
+            page = page + 1 if type(page) is int and page >= 0 else None
+            evidence.append({"source": source, "page": page, "text": content_text})
+    if on_evidence is not None:
+        on_evidence(evidence)
     context = "\n\n".join(parts)
     messages = [
         ("system", SYSTEM_PROMPT),
@@ -94,6 +101,20 @@ def answer(question, retriever, chat_model):
         if isinstance(content, str) and content:
             yield content
 
+
+def show_evidence(passages):
+    """Display the actual context supplied to the model, not invented citations."""
+    if not passages:
+        return
+    with st.expander(f"Retrieved passages ({len(passages)})"):
+        st.caption("These passages were sent to the model; verify the answer against them.")
+        for number, passage in enumerate(passages, start=1):
+            label = passage["source"]
+            if passage["page"] is not None:
+                label += f" | page {passage['page']}"
+            # Uploaded filenames and document text are untrusted plain text.
+            st.text(f"{number}. {label}")
+            st.text(passage["text"])
 
 st.set_page_config(page_title="Chat with your docs", page_icon="📄")
 st.title("📄 Chat with your docs — local Llama 3.1")
@@ -110,15 +131,20 @@ with st.sidebar:
             try:
                 st.session_state.retriever = build_retriever(files, embed_model)
                 st.session_state.messages = []
+                st.session_state.evidence = {}
                 st.success(f"Indexed {len(files)} file(s). Ask away.")
             except Exception as e:  # surface Ollama-down / parse errors to the user
                 st.error(f"Could not index documents: {e}")
     st.caption("First run: `ollama pull llama3.1:8b` and `ollama pull nomic-embed-text`")
 
 st.session_state.setdefault("messages", [])
+st.session_state.setdefault("evidence", {})
 
-for role, text in st.session_state.messages:
-    st.chat_message(role).write(text)
+for index, (role, text) in enumerate(st.session_state.messages):
+    with st.chat_message(role) as message:
+        message.write(text)
+        if role == "assistant":
+            show_evidence(st.session_state.evidence.get(index, []))
 
 if prompt := st.chat_input("Ask a question about your documents"):
     cleaned = prompt.strip()
@@ -130,10 +156,17 @@ if prompt := st.chat_input("Ask a question about your documents"):
     st.chat_message("user").write(cleaned)
     with st.chat_message("assistant"):
         try:
+            passages = []
             reply = st.write_stream(
-                answer(cleaned, st.session_state.retriever, chat_model)
+                answer(cleaned, st.session_state.retriever, chat_model,
+                       on_evidence=passages.extend)
             )
-            st.session_state.messages.append(("user", cleaned))
-            st.session_state.messages.append(("assistant", reply))
+            if not isinstance(reply, str) or not reply.strip():
+                st.error("Generation returned an empty response. Please try again.")
+            else:
+                st.session_state.messages.append(("user", cleaned))
+                st.session_state.messages.append(("assistant", reply))
+                st.session_state.evidence[len(st.session_state.messages) - 1] = passages
+                show_evidence(passages)
         except Exception as e:
             st.error(f"Generation failed (is Ollama running?): {e}")
