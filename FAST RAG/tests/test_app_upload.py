@@ -22,11 +22,15 @@ def _load_func(name, namespace):
 
 
 def _load_save_uploaded_pdf():
-    return _load_func("save_uploaded_pdf", {"Path": Path})
+    ns = {"Path": Path}
+    _load_func("_safe_pdf_name", ns)
+    return _load_func("save_uploaded_pdf", ns)
 
 
 def _load_build_file_key():
-    return _load_func("build_file_key", {"Path": Path, "hashlib": hashlib})
+    ns = {"Path": Path, "hashlib": hashlib}
+    _load_func("_safe_pdf_name", ns)
+    return _load_func("build_file_key", ns)
 
 
 import importlib.util
@@ -156,7 +160,7 @@ class FastRagUploadTests(unittest.TestCase):
             self.assertEqual(saved_win.parent.resolve(), Path(tmp).resolve())
             self.assertEqual(saved_win.name, "doc.pdf")
 
-            for bad_name in (None, "", "   ", ".", "..", "/", "\\"):
+            for bad_name in (None, "", "   ", ".", "..", "/", "\\", 123, "bad\x00.pdf", "dir/notes.pdf/", "dir/notes.pdf/."):
                 bad = mock.Mock()
                 bad.name = bad_name
                 bad.getvalue.return_value = b"x"
@@ -173,7 +177,7 @@ class FastRagUploadTests(unittest.TestCase):
         self.assertEqual(k1, k3)
         self.assertEqual(k1, k4)
         self.assertIn("notes.pdf", k1)
-        for bad_name in (None, "", "   ", ".", "..", "/", "\\"):
+        for bad_name in (None, "", "   ", ".", "..", "/", "\\", 123, "bad\x00.pdf", "dir/notes.pdf/", "dir/notes.pdf/."):
             with self.assertRaises(ValueError):
                 build_file_key("s1", bad_name, b"v1")
 

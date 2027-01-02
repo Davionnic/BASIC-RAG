@@ -37,20 +37,27 @@ def display_pdf(file):
     st.markdown(pdf_display, unsafe_allow_html=True)
 
 
-def save_uploaded_pdf(uploaded_file, temp_dir):
-    raw_name = getattr(uploaded_file, "name", None)
-    safe_name = Path((raw_name or "").replace("\\", "/")).name.strip()
+def _safe_pdf_name(name):
+    if name is not None and not isinstance(name, str):
+        raise ValueError(f"Invalid upload filename: {name!r}")
+    normalized = (name or "").replace("\\", "/")
+    if "\x00" in normalized or normalized.endswith(("/", "/.")):
+        raise ValueError(f"Invalid upload filename: {name!r}")
+    safe_name = Path(normalized).name.strip()
     if safe_name in {"", ".", ".."}:
-        raise ValueError(f"Invalid upload filename: {raw_name!r}")
+        raise ValueError(f"Invalid upload filename: {name!r}")
+    return safe_name
+
+
+def save_uploaded_pdf(uploaded_file, temp_dir):
+    safe_name = _safe_pdf_name(getattr(uploaded_file, "name", None))
     target = Path(temp_dir) / safe_name
     target.write_bytes(uploaded_file.getvalue())
     return str(target)
 
 
 def build_file_key(session_id, filename, data):
-    safe_name = Path((filename or "").replace("\\", "/")).name.strip()
-    if safe_name in {"", ".", ".."}:
-        raise ValueError(f"Invalid upload filename: {filename!r}")
+    safe_name = _safe_pdf_name(filename)
     digest = hashlib.sha256(data).hexdigest()[:16]
     return f"{session_id}-{safe_name}-{digest}"
 
