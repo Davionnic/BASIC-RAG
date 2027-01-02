@@ -28,6 +28,8 @@ def _safe_source_name(name):
 
 
 def load_docs(files):
+    if not files:
+        return []
     docs = []
     for f in files:
         safe_name = _safe_source_name(f.name)
@@ -48,9 +50,9 @@ def load_docs(files):
 
 
 def build_retriever(files, embed_model):
-    embed_model = (embed_model or "").strip()
-    if not embed_model:
+    if not isinstance(embed_model, str) or not embed_model.strip():
         raise ValueError("Embedding model name cannot be blank.")
+    embed_model = embed_model.strip()
     docs = load_docs(files)
     if not docs:
         raise ValueError("No text could be extracted from the uploaded files.")
@@ -64,12 +66,12 @@ def build_retriever(files, embed_model):
 
 
 def answer(question, retriever, chat_model, *, on_evidence=None):
-    cleaned = (question or "").strip()
-    if not cleaned:
+    if not isinstance(question, str) or not question.strip():
         raise ValueError("Question cannot be blank.")
-    chat_model = (chat_model or "").strip()
-    if not chat_model:
+    cleaned = question.strip()
+    if not isinstance(chat_model, str) or not chat_model.strip():
         raise ValueError("Chat model name cannot be blank.")
+    chat_model = chat_model.strip()
     raw_hits = retriever.invoke(cleaned)
     hits = raw_hits if isinstance(raw_hits, (list, tuple)) else []
     if not hits:

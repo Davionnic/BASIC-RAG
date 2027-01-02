@@ -241,14 +241,20 @@ class DocumentChatTests(unittest.TestCase):
 
     def test_build_retriever_and_answer_reject_blank_models_and_skip_empty_chunks(self):
         mod, _, fake_faiss = _load_app_module()
-        with self.assertRaisesRegex(ValueError, "Embedding model"):
-            mod.build_retriever([_FakeUploadedFile("a.txt")], "   ")
+        for bad_model in ("   ", 123):
+            with self.assertRaisesRegex(ValueError, "Embedding model"):
+                mod.build_retriever([_FakeUploadedFile("a.txt")], bad_model)
+        with self.assertRaisesRegex(ValueError, "No text could be extracted"):
+            mod.build_retriever(None, "nomic-embed-text")
         fake_faiss.from_documents.assert_not_called()
 
         retriever = mock.Mock()
         retriever.invoke.return_value = [_FakeDoc("fact")]
-        with self.assertRaisesRegex(ValueError, "Chat model"):
-            list(mod.answer("q", retriever, "  "))
+        for bad_chat in ("  ", 123):
+            with self.assertRaisesRegex(ValueError, "Chat model"):
+                list(mod.answer("q", retriever, bad_chat))
+        with self.assertRaisesRegex(ValueError, "Question cannot be blank"):
+            list(mod.answer(123, retriever, "llama3.1:8b"))
 
         chunk_empty = mock.Mock(content="")
         chunk_none = mock.Mock(content=None)
