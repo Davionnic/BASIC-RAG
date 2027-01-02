@@ -137,9 +137,109 @@ class GithubRagTests(unittest.TestCase):
         )
 
     def test_chat_handler_strips_blank_and_avoids_orphan_user_messages(self):
-        src = APP_PATH.read_text(encoding="utf-8")
-        self.assertIn("cleaned = prompt.strip()", src)
-        self.assertLess(src.index("reply = st.write_stream"), src.index('messages.append(("user", cleaned))'))
+        class _StopRun(BaseException):
+            pass
+
+        class _State(dict):
+            def __getattr__(self, k):
+                try:
+                    return self[k]
+                except KeyError:
+                    raise AttributeError(k) from None
+
+            def __setattr__(self, k, v):
+                self[k] = v
+
+        class _Ctx:
+            def __init__(self, events, role=None):
+                self.events = events
+                self.role = role
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def write(self, text):
+                self.events.append(("write", self.role, text))
+
+        def _run_chat(prompt, chunks, fail=False):
+            events = []
+            st = types.ModuleType("streamlit")
+            st.events = events
+            st.session_state = _State(messages=[])
+            for name in ("set_page_config", "title", "header", "caption", "success", "text"):
+                setattr(st, name, lambda *a, **kw: None)
+            st.selectbox = lambda *a, **kw: "Ollama"
+            st.radio = lambda *a, **kw: "Ollama (local)"
+            st.divider = lambda *a, **kw: None
+            st.text_input = lambda *a, **kw: kw.get("value", "")
+            st.button = lambda *a, **kw: False
+            st.chat_input = lambda *a, **kw: prompt
+            st.sidebar = _Ctx(events)
+            st.expander = lambda *a, **kw: _Ctx(events)
+            st.spinner = lambda *a, **kw: _Ctx(events)
+            st.chat_message = lambda role: _Ctx(events, role)
+            st.warning = lambda msg: events.append(("warning", msg))
+            st.error = lambda msg: events.append(("error", msg))
+            st.write_stream = lambda gen: "".join(gen)
+
+            def stop():
+                events.append(("stop",))
+                raise _StopRun()
+
+            st.stop = stop
+            fake_engine = mock.Mock()
+            if fail:
+                fake_engine.query.side_effect = RuntimeError("ollama down")
+            else:
+                fake_engine.query.return_value = types.SimpleNamespace(response_gen=chunks)
+            fake_index = mock.Mock()
+            fake_index.as_query_engine.return_value = fake_engine
+            st.session_state["index"] = fake_index
+
+            modules = {"streamlit": st}
+            for name in (
+                "gitingest",
+                "llama_index",
+                "llama_index.core",
+                "llama_index.core.node_parser",
+                "llama_index.embeddings",
+                "llama_index.embeddings.huggingface",
+                "llama_index.llms",
+                "llama_index.llms.ollama",
+                "llama_index.llms.openai",
+            ):
+                modules[name] = types.ModuleType(name)
+            modules["gitingest"].ingest = mock.MagicMock()
+            modules["llama_index.core"].Document = mock.MagicMock()
+            modules["llama_index.core"].Settings = mock.MagicMock()
+            modules["llama_index.core"].VectorStoreIndex = mock.MagicMock()
+            modules["llama_index.core.node_parser"].SentenceSplitter = mock.MagicMock()
+            modules["llama_index.embeddings.huggingface"].HuggingFaceEmbedding = mock.MagicMock()
+            modules["llama_index.llms.ollama"].Ollama = mock.MagicMock()
+            modules["llama_index.llms.openai"].OpenAI = mock.MagicMock()
+            with mock.patch.dict(sys.modules, modules):
+                spec = importlib.util.spec_from_file_location("gh_rag_chat_test", APP_PATH)
+                mod = importlib.util.module_from_spec(spec)
+                try:
+                    spec.loader.exec_module(mod)
+                except _StopRun:
+                    pass
+            return st
+
+        st = _run_chat("  hello  ", [" ", ""])
+        self.assertIn(("write", "user", "hello"), st.events)
+        self.assertTrue([e for e in st.events if e[0] == "error"])
+        self.assertEqual(st.session_state.messages, [])
+
+        st = _run_chat("hello", [None, 123, "ok"])
+        self.assertEqual(st.session_state.messages, [("user", "hello"), ("assistant", "ok")])
+
+        st = _run_chat("hello", [], fail=True)
+        self.assertTrue([e for e in st.events if e[0] == "error"])
+        self.assertEqual(st.session_state.messages, [])
 
 
 if __name__ == "__main__":

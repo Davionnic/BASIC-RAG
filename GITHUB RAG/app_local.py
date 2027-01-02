@@ -142,8 +142,12 @@ if prompt := st.chat_input("Ask a question about the repo"):
                 streaming=True, similarity_top_k=4
             )
             response = query_engine.query(cleaned)
-            reply = st.write_stream(response.response_gen)
-            st.session_state.messages.append(("user", cleaned))
-            st.session_state.messages.append(("assistant", reply))
+            raw_gen = getattr(response, "response_gen", None) or ()
+            reply = st.write_stream(chunk for chunk in raw_gen if isinstance(chunk, str) and chunk)
+            if not isinstance(reply, str) or not reply.strip():
+                st.error("Generation returned an empty response. Please try again.")
+            else:
+                st.session_state.messages.append(("user", cleaned))
+                st.session_state.messages.append(("assistant", reply))
         except Exception as e:
             st.error(f"Generation failed (is Ollama running / is OPENAI_API_KEY set?): {e}")
